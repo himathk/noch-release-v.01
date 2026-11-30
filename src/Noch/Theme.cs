@@ -29,7 +29,7 @@ static class Theme
             TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center
         };
         // Figures of equal width, so a number that changes does not shuffle the text beside it.
-        Typography.SetNumeralAlignment(t, FontNumeralAlignment.Tabular);
+        System.Windows.Documents.Typography.SetNumeralAlignment(t, FontNumeralAlignment.Tabular);
         return t;
     }
     public static TextBlock Title(string s) => Make(s, 15, 20, FontWeights.SemiBold, Text, Sans);
