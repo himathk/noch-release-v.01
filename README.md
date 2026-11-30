@@ -33,7 +33,7 @@ Works on Windows 10 (1809 or later) and Windows 11, 64-bit. Noch checks for upda
 | <img src="docs/meeting.png" width="420" alt="Meeting starting"> | **Meetings.** A countdown from ten minutes before, then a Join button. Needs your calendar's private iCal link. |
 | <img src="docs/notification.png" width="420" alt="Notification from another app"> | **Other apps' notifications.** Off until you turn it on. Click one to put it away, or mute that app. |
 | <img src="docs/ask.png" width="420" alt="An answer to a spoken question"> | **Ask out loud.** Hold `Ctrl Alt`, ask, let go. What you said is written down on your PC, then Claude Code answers with your own plan, searching the web when it needs to (or Codex, if that is what you have). The first time, it fetches a 142 MB speech file. |
-| <img src="docs/listen.png" width="420" alt="Listening in on a meeting"> | **Listen in.** `Ctrl Alt L` listens to a meeting, both the call and your microphone, writes it down as it goes, and answers the questions people ask. Press it again to stop. Nothing is kept. |
+| <img src="docs/listen.png" width="420" alt="Listening in on a meeting"> | **Listen in.** `Ctrl Alt L` listens to a meeting, both the call and your microphone, writes it down as it goes, and answers the questions people ask. Press it again to stop, and it sums the meeting up: what was decided, who does what, and what is still open, ready to copy. Nothing is kept. |
 
 Open it from anywhere with `Ctrl Alt .`, and find everything else in **Settings**, from the gear in the notch or the tray icon.
 
