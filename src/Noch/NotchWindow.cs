@@ -278,6 +278,12 @@ sealed class NotchWindow : Window, IHost
         foreach (var stale in _shell.Children.OfType<View>().Where(v => v != old).ToList()) _shell.Children.Remove(stale);
         _shell.Children.Add(next);
         Hero(old, next);
+        if (!Motion)
+        {
+            if (old != null) _shell.Children.Remove(old);
+            next.BeginAnimation(OpacityProperty, null); next.Opacity = 1;
+            return;
+        }
         if (old != null)
         {
             old.IsHitTestVisible = false;
@@ -285,10 +291,9 @@ sealed class NotchWindow : Window, IHost
             fade.Completed += (_, _) => _shell.Children.Remove(old);
             old.BeginAnimation(OpacityProperty, fade);
         }
-        var wait = TimeSpan.FromMilliseconds(Motion ? 40 : 0);
+        var wait = TimeSpan.FromMilliseconds(40);
         next.Opacity = 0;
         next.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(110)) { BeginTime = wait });
-        if (!Motion) return;
         var blur = new BlurEffect { Radius = 6, RenderingBias = RenderingBias.Performance };
         next.Effect = blur;
         var clear = new DoubleAnimation(6, 0, TimeSpan.FromMilliseconds(110)) { BeginTime = wait };
@@ -485,7 +490,8 @@ sealed class NotchWindow : Window, IHost
         foreach (var v in _shell.Children.OfType<View>())
         {
             v.IsHitTestVisible = false;
-            v.BeginAnimation(OpacityProperty, new DoubleAnimation(0, TimeSpan.FromMilliseconds(60)));
+            if (Motion) v.BeginAnimation(OpacityProperty, new DoubleAnimation(0, TimeSpan.FromMilliseconds(60)));
+            else { v.BeginAnimation(OpacityProperty, null); v.Opacity = 0; }
         }
         _growing = _bounce = false;
         _shadow.Update(false, true);

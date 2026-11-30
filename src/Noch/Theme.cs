@@ -21,11 +21,17 @@ static class Theme
     public static readonly FontFamily Sans = new(new Uri("pack://application:,,,/"), "./Fonts/#Host Grotesk Light, Segoe UI Variable Text, Segoe UI");
     public static readonly FontFamily Mono = new(new Uri("pack://application:,,,/"), "./Fonts/#Geist Mono, Cascadia Mono, Consolas");
 
-    static TextBlock Make(string s, double size, double line, FontWeight w, Brush c, FontFamily f) => new()
+    static TextBlock Make(string s, double size, double line, FontWeight w, Brush c, FontFamily f)
     {
-        Text = s, FontSize = size, LineHeight = line, LineStackingStrategy = LineStackingStrategy.BlockLineHeight, FontWeight = w, Foreground = c, FontFamily = f,
-        TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center
-    };
+        var t = new TextBlock
+        {
+            Text = s, FontSize = size, LineHeight = line, LineStackingStrategy = LineStackingStrategy.BlockLineHeight, FontWeight = w, Foreground = c, FontFamily = f,
+            TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center
+        };
+        // Figures of equal width, so a number that changes does not shuffle the text beside it.
+        Typography.SetNumeralAlignment(t, FontNumeralAlignment.Tabular);
+        return t;
+    }
     public static TextBlock Title(string s) => Make(s, 15, 20, FontWeights.SemiBold, Text, Sans);
     public static TextBlock Strong(string s, Brush? c = null) => Make(s, 13, 18, FontWeights.SemiBold, c ?? Text, Sans);
     public static TextBlock Label(string s, Brush? c = null) => Make(s, 13, 18, FontWeights.Medium, c ?? Text, Sans);

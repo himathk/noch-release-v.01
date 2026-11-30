@@ -38,7 +38,7 @@ sealed class NoticeView : View
     public NoticeView(IHost h, Notice n) : base(h)
     {
         if (n.Kind == NoticeKind.Volume || n.Kind == NoticeKind.Power && n.Level != null) { W = 300; Height = 36; Radius = 14; Ear = 8; Level(n); return; }
-        W = 400; Radius = 22;
+        W = 400;
         UIElement left = n.Icon is BitmapSource icon
             ? new Border { Width = 28, Height = 28, CornerRadius = new CornerRadius(7), Background = new ImageBrush(icon) { Stretch = Stretch.Uniform }, VerticalAlignment = VerticalAlignment.Center }
             : new DotMatrix(n.Kind switch { NoticeKind.Meeting => Dots.Meeting, NoticeKind.Warning => Dots.Need, NoticeKind.Timer => Dots.Done, NoticeKind.App => Dots.Bell, _ => Dots.Idle });
@@ -228,7 +228,7 @@ sealed class ShelfTile : Border
         };
         var name = Caption(Short(i), Text); name.TextAlignment = TextAlignment.Center; name.HorizontalAlignment = HorizontalAlignment.Stretch;
         var col = Col(8); col.Children.Add(pic); col.Children.Add(name);
-        var x = Theme.Button(new Path { Data = Geometry.Parse("M0,0 L7,7 M7,0 L0,7"), Stroke = Text2, StrokeThickness = 1.4, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round }, "Remove " + i.Name, () => h.S.Shelf.Remove(i), 9, new Thickness(6));
+        var x = Theme.Button(new Path { Data = Geometry.Parse("M0,0 L7,7 M7,0 L0,7"), Stroke = Text2, StrokeThickness = 1.4, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round }, "Remove " + i.Name, () => h.S.Shelf.Remove(i), 8, new Thickness(6));
         x.HorizontalAlignment = HorizontalAlignment.Right; x.VerticalAlignment = VerticalAlignment.Top; x.Visibility = Visibility.Collapsed; x.Margin = new Thickness(0, -4, -2, 0);
         var g = new Grid(); g.Children.Add(col); g.Children.Add(x);
         Child = g;
@@ -317,7 +317,7 @@ sealed class ReminderView : View
 {
     public ReminderView(IHost h) : base(h)
     {
-        W = 400; Radius = 22;
+        W = 400;
         var col = Col(10);
         foreach (var (habit, detail) in h.S.Habits.Showing)
         {

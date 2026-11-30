@@ -385,7 +385,7 @@ sealed class ToastView : View
 {
     public ToastView(IHost h, Toast t) : base(h)
     {
-        W = 400; Radius = 22;
+        W = 400;
         var text = Col(1);
         text.Children.Add(Strong(t.Title)); text.Children.Add(Caption(t.Detail));
         if (t.Body.Length > 0) text.Children.Add(NoticeView.Wrapped(t.Body, 4));
@@ -538,7 +538,7 @@ sealed class PeekView : View
             controls.Update(m);
         });
         var bar = Bar(Bar(cover, null, null), text, null);
-        var tap = Theme.Button(bar, "Open player", Host.OpenPlayer, 12, new Thickness(10, 4, 4, 4), Brushes.Transparent, Raised, Hover, stretch: true);
+        var tap = Theme.Button(bar, "Open player", Host.OpenPlayer, 14, new Thickness(10, 4, 4, 4), Brushes.Transparent, Raised, Hover, stretch: true);
         var row = new DockPanel();
         DockPanel.SetDock(controls, Dock.Right);
         row.Children.Add(controls); row.Children.Add(tap);
