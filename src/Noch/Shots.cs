@@ -27,7 +27,7 @@ static class Shots
             typeof(MediaService).GetProperty("Current")!.SetValue(media, new NowPlaying
             {
                 Title = "Low Tide", Artist = "Mara Vell", Source = "Spotify", Playing = true, Position = TimeSpan.FromSeconds(96), Duration = TimeSpan.FromSeconds(241), At = DateTimeOffset.Now, CanNext = true, CanPrevious = true, CanSeek = true,
-                Art = art, Tint = MediaService.TintOf(art)
+                Art = art, Tint = MediaService.TintOf(art), Palette = MediaService.PaletteOf(art)
             });
             var hub = new AgentHub { MinTurnForToast = TimeSpan.Zero };
             var settings = new Settings();
@@ -182,8 +182,6 @@ static class Shots
         using (var dc = dv.RenderOpen())
         {
             dc.DrawRectangle(new LinearGradientBrush(Color.FromRgb(0x79, 0xA9, 0xCF), Color.FromRgb(0xC2, 0xDB, 0xE6), 90), null, new Rect(box));
-            // The glow lives in its own window just behind, at the same place.
-            if (w.GlowElement is { } glow) dc.DrawRectangle(new VisualBrush(glow) { Stretch = Stretch.None, AlignmentX = AlignmentX.Left, AlignmentY = AlignmentY.Top, ViewboxUnits = BrushMappingMode.Absolute, Viewbox = new Rect(b.X - l, b.Y - t, box.Width, box.Height) }, null, new Rect(box));
             dc.DrawRectangle(new VisualBrush(w.ShellElement) { Stretch = Stretch.None, AlignmentX = AlignmentX.Left, AlignmentY = AlignmentY.Top, ViewboxUnits = BrushMappingMode.Absolute, Viewbox = new Rect(b.X - l, b.Y - t, box.Width, box.Height) }, null, new Rect(box));
         }
         Write(dv, (int)(box.Width * k), (int)(box.Height * k), 96 * k, path);

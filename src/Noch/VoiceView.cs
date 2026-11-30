@@ -118,19 +118,24 @@ sealed class VoiceView : View
 /// Soft coloured light rising from the open side of the bar, swelling with the voice.
 sealed class Aurora : FrameworkElement
 {
-    static readonly Brush[] Glows = [.. new[] { "#36E2C8", "#4D7CFF", "#A15CFF", "#FF5FA8" }.Select(Glow)];
+    static readonly Color[] Voice = [.. new[] { "#36E2C8", "#4D7CFF", "#A15CFF", "#FF5FA8" }.Select(x => (Color)ColorConverter.ConvertFromString(x))];
     readonly Func<double> _level;
     readonly Side _side;
-    readonly DispatcherTimer _clock = new(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(33) };
+    readonly double _strength;
+    readonly DispatcherTimer _clock = new(DispatcherPriority.Render);
     readonly DateTime _born = DateTime.UtcNow;
+    Brush[] _glows = [];
     double _smooth;
 
     /// Writing it down: no voice to follow, so it drifts.
     public bool Busy { get; set; }
 
-    public Aurora(Func<double> level, Side side)
+    /// `strength` below 1 keeps it behind text; `frame` is the time between redraws.
+    public Aurora(Func<double> level, Side side, IReadOnlyList<Color>? colours = null, double strength = 1, int frame = 33)
     {
-        _level = level; _side = side;
+        _level = level; _side = side; _strength = strength;
+        _clock.Interval = TimeSpan.FromMilliseconds(frame);
+        Colours = colours;
         IsHitTestVisible = false;
         _clock.Tick += (_, _) => InvalidateVisual();
         // Layered windows pay for every redraw, so it only moves while it is on screen.
@@ -138,9 +143,20 @@ sealed class Aurora : FrameworkElement
         Unloaded += (_, _) => _clock.Stop();
     }
 
-    static Brush Glow(string hex)
+    /// New colours for a new track. Fewer than two falls back to the voice colours.
+    public IReadOnlyList<Color>? Colours
     {
-        var c = (Color)ColorConverter.ConvertFromString(hex);
+        set
+        {
+            var list = value is { Count: >= 2 } ? value : Voice;
+            // Four lights look richest; short palettes take a second turn.
+            _glows = [.. Enumerable.Range(0, 4).Select(i => Glow(list[i % list.Count]))];
+            InvalidateVisual();
+        }
+    }
+
+    static Brush Glow(Color c)
+    {
         var b = new RadialGradientBrush(new GradientStopCollection
         {
             new(Color.FromArgb(235, c.R, c.G, c.B), 0), new(Color.FromArgb(110, c.R, c.G, c.B), .5), new(Color.FromArgb(0, c.R, c.G, c.B), 1)
@@ -161,7 +177,7 @@ sealed class Aurora : FrameworkElement
         var pace = Busy ? 1.8 : 1;
         bool upright = _side is Side.Left or Side.Right;
         double along = upright ? h : w, depth = upright ? w : h;
-        for (var i = 0; i < Glows.Length; i++)
+        for (var i = 0; i < _glows.Length; i++)
         {
             var at = along * (.5 + .42 * Math.Sin(t * (.35 + .13 * i) * pace + i * 1.7));
             var spread = along * (.26 + .06 * Math.Sin(t * .9 + i * 2.1));
@@ -171,9 +187,33 @@ sealed class Aurora : FrameworkElement
             {
                 Side.Bottom => new Point(at, 0), Side.Left => new Point(w, at), Side.Right => new Point(0, at), _ => new Point(at, h)
             };
-            dc.PushOpacity(.3 + .7 * lv);
-            dc.DrawEllipse(Glows[i], null, centre, upright ? reach : spread, upright ? spread : reach);
+            dc.PushOpacity((.3 + .7 * lv) * _strength);
+            dc.DrawEllipse(_glows[i], null, centre, upright ? reach : spread, upright ? spread : reach);
             dc.Pop();
         }
+    }
+}
+
+/// How loud the music is, 0 to 1, against the loudest recent moment so quiet tracks still move.
+static class Loudness
+{
+    static double _loudest = .02, _last;
+    static DateTime _at;
+#if DEBUG
+    /// Music without music, for test pictures.
+    public static Func<double>? Fake;
+#endif
+
+    public static double Now()
+    {
+#if DEBUG
+        if (Fake != null) return Fake();
+#endif
+        // Shared by everything on screen, so the speakers are only asked once per frame.
+        if (DateTime.UtcNow - _at < TimeSpan.FromMilliseconds(20)) return _last;
+        _at = DateTime.UtcNow;
+        var peak = AudioMeter.Peak();
+        _loudest = Math.Max(Math.Max(peak, .02), _loudest * .995);
+        return _last = Math.Clamp(peak / _loudest, 0, 1);
     }
 }

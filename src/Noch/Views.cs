@@ -101,6 +101,7 @@ sealed class CompactView : View
     readonly DotMatrix _dots = new(Dots.Think), _eq = new(Dots.Music), _timer = new(Dots.Timer), _meet = new(Dots.Meeting), _ear = new(Dots.Listen) { Tint = DotMatrix.ListenColor };
     readonly TextBlock _label = Label(""), _more = MonoText(""), _time = MonoText(""), _title = Label(""), _artist = Label("", Text3), _left = MonoText("", Text2), _meeting = Label(""), _soon = MonoText("", Need), _focus = Label(""), _heard = Label("", Text2), _since = MonoText("");
     readonly Border _cover = Cover(null, 22, 22, 6);
+    Aurora? _aurora;
 
     public CompactView(IHost h, Show show) : base(h)
     {
@@ -144,7 +145,11 @@ sealed class CompactView : View
         if (Also(Show.Music)) { right.Children.Add(_eq); right.Children.Add(Tap(_cover, h.OpenPlayer)); }
         var bar = Bar(left, mid, right, 10);
         bar.Margin = new Thickness(12, 0, 12, 0); bar.VerticalAlignment = VerticalAlignment.Center;
-        Content = new Border { Background = Brushes.Transparent, Height = 36, Child = bar };
+        var holder = new Grid { Background = Brushes.Transparent, Height = 36 };
+        // When music leads the bar, its colours rise from the bottom edge and move with it.
+        if (_first == Show.Music) holder.Children.Add(_aurora = new Aurora(() => h.Media.Current?.Playing == true ? Loudness.Now() : 0, h.Side, h.Media.Current?.Palette, .55, 50));
+        holder.Children.Add(bar);
+        Content = holder;
         Update(); Tick();
     }
 
@@ -187,6 +192,7 @@ sealed class CompactView : View
         if (_show.HasFlag(Show.Music) && Host.Media.Current is { } m)
         {
             _eq.Tint = m.Tint; _title.Text = m.Title; _artist.Text = m.Artist;
+            if (_aurora != null) _aurora.Colours = m.Palette;
             _cover.Background = m.Art is null ? Raised : new ImageBrush(m.Art) { Stretch = Stretch.UniformToFill };
         }
     }
@@ -595,6 +601,7 @@ sealed class PlayerView : View
     readonly DotTimeline _line = new();
     readonly Controls _controls;
     readonly Grid _time;
+    readonly Aurora _aurora;
     DateTime _seeked;
 
     public PlayerView(IHost h) : base(h)
@@ -609,7 +616,11 @@ sealed class PlayerView : View
         all.Children.Add(Bar(_cover, text, _eq, 14)); all.Children.Add(_time); all.Children.Add(_controls);
         ((FrameworkElement)all.Children[1]).Margin = new Thickness(0, 4, 0, 0);
         all.Margin = new Thickness(16, 16, 16, 8);
-        Content = all;
+        // The cover's colours rise softly behind the controls.
+        _aurora = new Aurora(() => h.Media.Current?.Playing == true ? Loudness.Now() : 0, h.Side, h.Media.Current?.Palette, .5, 50) { Height = 72, VerticalAlignment = h.Side == Side.Bottom ? VerticalAlignment.Top : VerticalAlignment.Bottom };
+        var holder = new Grid();
+        holder.Children.Add(_aurora); holder.Children.Add(all);
+        Content = holder;
         Update(); Tick();
     }
 
@@ -623,6 +634,7 @@ sealed class PlayerView : View
         // Video thumbnails are wide, album covers are square.
         _cover.Width = m.Art is { } a && (double)a.PixelWidth / a.PixelHeight > 1.3 ? 128 : 72;
         _eq.Tint = _line.Tint = m.Tint; _line.CanSeek = m.CanSeek;
+        _aurora.Colours = m.Palette;
         _time.Visibility = m.Duration > TimeSpan.Zero ? Visibility.Visible : Visibility.Collapsed;
         _controls.Update(m);
     }

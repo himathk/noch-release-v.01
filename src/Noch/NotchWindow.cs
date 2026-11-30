@@ -19,7 +19,6 @@ sealed class NotchWindow : Window, IHost
     readonly Shell _shell = new();
     readonly DispatcherTimer _tick = new() { Interval = TimeSpan.FromMilliseconds(250) }, _poll = new() { Interval = TimeSpan.FromMilliseconds(100) }, _openSoon = new() { Interval = TimeSpan.FromMilliseconds(150) };
     readonly Settings _settings;
-    readonly GlowWindow _glow;
     IntPtr _hwnd;
     View? _view;
     string _key = "";
@@ -52,7 +51,6 @@ sealed class NotchWindow : Window, IHost
         _shell.Dock = Dock.Parse(_settings.Dock);
         _screens = Native.Screens(); _screen = Screens.Pick(_screens, _settings.Screen);
         Content = _shell;
-        _glow = new GlowWindow(() => _shell.LocalBody(), () => _shell.Dock.Side) { Width = Width, Height = Height };
 
         Hub.Changed += () => Dispatcher.BeginInvoke(Sync);
         Media.Changed += () => { DotMatrix.MusicPlaying = Media.Current?.Playing == true; Sync(); };
@@ -91,7 +89,6 @@ sealed class NotchWindow : Window, IHost
         _hwnd = new WindowInteropHelper(this).Handle;
         Native.SetExStyle(_hwnd, Native.WS_EX_NOACTIVATE | Native.WS_EX_TOOLWINDOW, true);
         HwndSource.FromHwnd(_hwnd)!.AddHook(WndProc);
-        _glow.Show();
         Place();
         Shortcut();
         // Ctrl Alt L, to listen in on a meeting and back.
@@ -119,7 +116,6 @@ sealed class NotchWindow : Window, IHost
         Retarget();
         _shell.At.Snap(_shell.At.Target);
         Native.KeepOnTop(_hwnd);
-        _glow.Follow(_hwnd, px, py, (int)Math.Round(Width * _screen.Scale), (int)Math.Round(Height * _screen.Scale));
         _shell.Refresh();
     }
 
@@ -195,7 +191,7 @@ sealed class NotchWindow : Window, IHost
         var scene = new Scene(_fullscreen, _covered && !_settings.AlwaysFull, _panel, MusicVisible, S.Timer.Active, S.Calendar.Soon(DateTime.UtcNow) != null, notice, S.Timer.Quiet, S.Voice.Showing && _drag is null, S.Listen.On, S.Habits.Showing.Count > 0);
         State = Presenter.Choose(Hub, scene);
         var show = scene.Bar(Hub.Sessions.Any(Presenter.Active));
-        if (_drag != null) { _drag.Kind = BubbleDots; _glow.On = false; return; }
+        if (_drag != null) { _drag.Kind = BubbleDots; return; }
         var pending = Hub.Pending.FirstOrDefault();
         var key = State switch
         {
@@ -248,9 +244,6 @@ sealed class NotchWindow : Window, IHost
         else if (_view is NoticeView nv && notice != null) nv.Show(notice);
         else _view?.Update();
         Resize();
-        // The album's colour glows from under the bar and the player while music plays.
-        _glow.Tint = Media.Current?.Tint ?? Theme.MediaColor;
-        _glow.On = _drag is null && Media.Current is { Playing: true } && (State == NotchState.Player || State == NotchState.Compact && show.HasFlag(Core.Show.Music));
         HotKeys(State == NotchState.Approval);
         Native.SetExStyle(_hwnd, Native.WS_EX_TRANSPARENT, _view?.ClickThrough == true);
     }
@@ -372,7 +365,6 @@ sealed class NotchWindow : Window, IHost
         _lastFrame = now;
         foreach (var s in Springs) s.Step(dt, _growing ? .42 : .28, _bounce ? .52 : _growing ? .78 : 1);
         _shell.Refresh();
-        _glow.Refresh();
         if (Springs.All(s => s.Settled)) { _bounce = false; CompositionTarget.Rendering -= Frame; }
     }
 
@@ -566,7 +558,7 @@ sealed class NotchWindow : Window, IHost
             var y = _shell.Dock.Side switch { Side.Top => 12, Side.Bottom => _area.Height - 12, _ => b.CenterY };
             var (px, py) = _screen.ToPx(x, y);
             var (covered, full) = Native.Probe(_hwnd, px, py, _screen.Bounds);
-            if (_drag is null && (covered != _covered || full != _fullscreen)) { _covered = covered; _fullscreen = full; Sync(); Native.KeepOnTop(_hwnd); Place(); }
+            if (_drag is null && (covered != _covered || full != _fullscreen)) { _covered = covered; _fullscreen = full; Sync(); Native.KeepOnTop(_hwnd); }
         }
         if (now - _lastSweep > TimeSpan.FromSeconds(1))
         {
@@ -695,7 +687,6 @@ sealed class NotchWindow : Window, IHost
     }
 #endif
     internal FrameworkElement ShellElement => _shell;
-    internal FrameworkElement? GlowElement => _glow.Content as FrameworkElement;
     internal Box ShellBody => _shell.LocalBody();
     internal double ShellEar => _shell.Ear.Value;
     internal Dock ShellDock => _shell.Dock;

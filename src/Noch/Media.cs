@@ -24,6 +24,8 @@ sealed record NowPlaying
     public bool CanSeek { get; init; }
     public BitmapSource? Art { get; init; }
     public Color Tint { get; init; } = Theme.MediaColor;
+    /// Two to four colours from the cover, for the aurora.
+    public Color[] Palette { get; init; } = [];
 
     public TimeSpan Now()
     {
@@ -41,7 +43,7 @@ sealed class MediaService
     Manager? _manager;
     Session? _session;
     bool _busy, _again;
-    (string Key, BitmapSource? Art, Color Tint) _art;
+    (string Key, BitmapSource? Art, Color Tint, Color[] Palette) _art;
     (string Key, string Source) _site;
 
     public NowPlaying? Current { get; private set; }
@@ -139,7 +141,8 @@ sealed class MediaService
             CanPrevious = info.Controls.IsPreviousEnabled,
             CanSeek = info.Controls.IsPlaybackPositionEnabled,
             Art = _art.Art,
-            Tint = _art.Art is null ? Theme.MediaColor : _art.Tint
+            Tint = _art.Art is null ? Theme.MediaColor : _art.Tint,
+            Palette = _art.Art is null ? [] : _art.Palette
         };
     }
 
@@ -167,20 +170,62 @@ sealed class MediaService
         return _site.Source.Length > 0 ? _site.Source : browser;
     }
 
-    static async Task<(string, BitmapSource?, Color)> LoadArt(string key, GlobalSystemMediaTransportControlsSessionMediaProperties props)
+    static async Task<(string, BitmapSource?, Color, Color[])> LoadArt(string key, GlobalSystemMediaTransportControlsSessionMediaProperties props)
     {
         try
         {
-            if (props.Thumbnail is null) return (key, null, Theme.MediaColor);
+            if (props.Thumbnail is null) return (key, null, Theme.MediaColor, []);
             using var stream = await props.Thumbnail.OpenReadAsync();
             using var ms = new MemoryStream();
             await stream.AsStreamForRead().CopyToAsync(ms);
             ms.Position = 0;
             var img = new BitmapImage();
             img.BeginInit(); img.CacheOption = BitmapCacheOption.OnLoad; img.DecodePixelHeight = 216; img.StreamSource = ms; img.EndInit(); img.Freeze();
-            return (key, img, TintOf(img));
+            return (key, img, TintOf(img), PaletteOf(img));
         }
-        catch { return (key, null, Theme.MediaColor); }
+        catch { return (key, null, Theme.MediaColor, []); }
+    }
+
+    /// The cover's strongest few colours, each a different hue, lifted so they glow on black.
+    /// A cover with little colour gets shades of its one tint instead.
+    public static Color[] PaletteOf(BitmapSource src)
+    {
+        var small = new FormatConvertedBitmap(new TransformedBitmap(src, new ScaleTransform(24.0 / src.PixelWidth, 24.0 / src.PixelHeight)), PixelFormats.Bgra32, null, 0);
+        int w = small.PixelWidth, h = small.PixelHeight;
+        var px = new byte[w * h * 4];
+        small.CopyPixels(px, w * 4, 0);
+        // Twelve hue buckets, each keeping a weighted average colour.
+        var sum = new double[12, 4];
+        for (var i = 0; i < px.Length; i += 4)
+        {
+            double b = px[i], g = px[i + 1], r = px[i + 2];
+            double max = Math.Max(r, Math.Max(g, b)), min = Math.Min(r, Math.Min(g, b));
+            if (max < 45 || max - min < max * .22) continue;
+            var hue = max == r ? (g - b) / (max - min) : max == g ? 2 + (b - r) / (max - min) : 4 + (r - g) / (max - min);
+            var bucket = ((int)Math.Floor((hue * 60 + 360) % 360 / 30)) % 12;
+            var weight = (max - min) / max * max / 255;
+            sum[bucket, 0] += r * weight; sum[bucket, 1] += g * weight; sum[bucket, 2] += b * weight; sum[bucket, 3] += weight;
+        }
+        var picked = new List<int>();
+        foreach (var k in Enumerable.Range(0, 12).Where(k => sum[k, 3] > .6).OrderByDescending(k => sum[k, 3]))
+            if (picked.Count < 4 && picked.All(p => Math.Min(Math.Abs(p - k), 12 - Math.Abs(p - k)) >= 2)) picked.Add(k);
+        var colours = picked.Select(k => Lift(sum[k, 0] / sum[k, 3], sum[k, 1] / sum[k, 3], sum[k, 2] / sum[k, 3])).ToList();
+        if (colours.Count < 2)
+        {
+            var t = colours.Count == 1 ? colours[0] : TintOf(src);
+            colours = [t, Mix(t, Colors.White, .35), Mix(t, Colors.Black, .25)];
+        }
+        return [.. colours];
+    }
+
+    static Color Mix(Color a, Color b, double k) => Color.FromRgb((byte)(a.R + (b.R - a.R) * k), (byte)(a.G + (b.G - a.G) * k), (byte)(a.B + (b.B - a.B) * k));
+
+    static Color Lift(double r, double g, double b)
+    {
+        var k = 255 / Math.Max(Math.Max(r, Math.Max(g, b)), 1);
+        r *= k; g *= k; b *= k;
+        for (var i = 0; i < 12 && 0.2126 * r + 0.7152 * g + 0.0722 * b < 110; i++) { r += (255 - r) * .08; g += (255 - g) * .08; b += (255 - b) * .08; }
+        return Color.FromRgb((byte)r, (byte)g, (byte)b);
     }
 
     /// The strongest colour in the cover, lightened enough to read on black.

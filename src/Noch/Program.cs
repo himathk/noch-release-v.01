@@ -134,9 +134,10 @@ static class Program
                     typeof(MediaService).GetProperty("Current")!.SetValue(_media, new NowPlaying
                     {
                         Title = "Low Tide", Artist = "Mara Vell", Source = "Spotify", Playing = true, Position = TimeSpan.FromSeconds(96), Duration = TimeSpan.FromSeconds(241),
-                        At = DateTimeOffset.Now, CanNext = true, CanPrevious = true, CanSeek = true, Art = art, Tint = MediaService.TintOf(art)
+                        At = DateTimeOffset.Now, CanNext = true, CanPrevious = true, CanSeek = true, Art = art, Tint = MediaService.TintOf(art), Palette = MediaService.PaletteOf(art)
                     });
                     DotMatrix.MusicPlaying = true;
+                    Loudness.Fake = () => .55 + .45 * Math.Sin(DateTime.UtcNow.TimeOfDay.TotalSeconds * 5);
                     var dir = Environment.GetEnvironmentVariable("NOCH_VOICE_SHOTS")!;
                     var n = 0; var label = "bar"; var fast = false; var last = DateTime.MinValue;
                     void Shoot(object? o, EventArgs e)
