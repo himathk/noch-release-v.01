@@ -19,6 +19,7 @@ sealed class NotchWindow : Window, IHost
     readonly Shell _shell = new();
     readonly DispatcherTimer _tick = new() { Interval = TimeSpan.FromMilliseconds(250) }, _poll = new() { Interval = TimeSpan.FromMilliseconds(100) }, _openSoon = new() { Interval = TimeSpan.FromMilliseconds(150) };
     readonly Settings _settings;
+    readonly GlowWindow _glow;
     IntPtr _hwnd;
     View? _view;
     string _key = "";
@@ -51,6 +52,7 @@ sealed class NotchWindow : Window, IHost
         _shell.Dock = Dock.Parse(_settings.Dock);
         _screens = Native.Screens(); _screen = Screens.Pick(_screens, _settings.Screen);
         Content = _shell;
+        _glow = new GlowWindow(() => _shell.LocalBody(), () => _shell.Dock.Side) { Width = Width, Height = Height };
 
         Hub.Changed += () => Dispatcher.BeginInvoke(Sync);
         Media.Changed += () => { DotMatrix.MusicPlaying = Media.Current?.Playing == true; Sync(); };
@@ -89,6 +91,7 @@ sealed class NotchWindow : Window, IHost
         _hwnd = new WindowInteropHelper(this).Handle;
         Native.SetExStyle(_hwnd, Native.WS_EX_NOACTIVATE | Native.WS_EX_TOOLWINDOW, true);
         HwndSource.FromHwnd(_hwnd)!.AddHook(WndProc);
+        _glow.Show();
         Place();
         Shortcut();
         // Ctrl Alt L, to listen in on a meeting and back.
@@ -116,6 +119,7 @@ sealed class NotchWindow : Window, IHost
         Retarget();
         _shell.At.Snap(_shell.At.Target);
         Native.KeepOnTop(_hwnd);
+        _glow.Follow(_hwnd, px, py, (int)Math.Round(Width * _screen.Scale), (int)Math.Round(Height * _screen.Scale));
         _shell.Refresh();
     }
 
@@ -191,7 +195,7 @@ sealed class NotchWindow : Window, IHost
         var scene = new Scene(_fullscreen, _covered && !_settings.AlwaysFull, _panel, MusicVisible, S.Timer.Active, S.Calendar.Soon(DateTime.UtcNow) != null, notice, S.Timer.Quiet, S.Voice.Showing && _drag is null, S.Listen.On, S.Habits.Showing.Count > 0);
         State = Presenter.Choose(Hub, scene);
         var show = scene.Bar(Hub.Sessions.Any(Presenter.Active));
-        if (_drag != null) { _drag.Kind = BubbleDots; return; }
+        if (_drag != null) { _drag.Kind = BubbleDots; _glow.On = false; return; }
         var pending = Hub.Pending.FirstOrDefault();
         var key = State switch
         {
@@ -244,6 +248,9 @@ sealed class NotchWindow : Window, IHost
         else if (_view is NoticeView nv && notice != null) nv.Show(notice);
         else _view?.Update();
         Resize();
+        // The album's colour glows from under the bar and the player while music plays.
+        _glow.Tint = Media.Current?.Tint ?? Theme.MediaColor;
+        _glow.On = _drag is null && Media.Current is { Playing: true } && (State == NotchState.Player || State == NotchState.Compact && show.HasFlag(Core.Show.Music));
         HotKeys(State == NotchState.Approval);
         Native.SetExStyle(_hwnd, Native.WS_EX_TRANSPARENT, _view?.ClickThrough == true);
     }
@@ -272,6 +279,7 @@ sealed class NotchWindow : Window, IHost
         // Leftovers from a swap that was itself interrupted.
         foreach (var stale in _shell.Children.OfType<View>().Where(v => v != old).ToList()) _shell.Children.Remove(stale);
         _shell.Children.Add(next);
+        Hero(old, next);
         if (old != null)
         {
             old.IsHitTestVisible = false;
@@ -288,6 +296,52 @@ sealed class NotchWindow : Window, IHost
         var clear = new DoubleAnimation(8, 0, TimeSpan.FromMilliseconds(140)) { BeginTime = wait };
         clear.Completed += (_, _) => next.Effect = null;
         blur.BeginAnimation(BlurEffect.RadiusProperty, clear);
+    }
+
+    Border? _hero;
+    FrameworkElement? _heroTarget;
+    EventHandler? _heroStep;
+
+    void FinishHero()
+    {
+        if (_heroStep != null) CompositionTarget.Rendering -= _heroStep;
+        _heroStep = null;
+        if (_hero != null) _shell.Children.Remove(_hero);
+        _hero = null;
+        if (_heroTarget != null) _heroTarget.Opacity = 1;
+        _heroTarget = null;
+    }
+
+    /// The cover in the bar grows into the player's cover, and shrinks back again, instead of fading out and in.
+    void Hero(View? old, View next)
+    {
+        FinishHero();
+        if (!Motion || old?.Hero is not Border from || next.Hero is not Border to || !from.IsVisible || from.ActualWidth <= 0) return;
+        Rect start;
+        try { start = from.TransformToAncestor(_shell).TransformBounds(new Rect(from.RenderSize)); } catch (InvalidOperationException) { return; }
+        var r0 = from.CornerRadius.TopLeft;
+        to.Opacity = 0;
+        _heroTarget = to;
+        var hero = _hero = new Border { Background = from.Background, CornerRadius = from.CornerRadius, Width = start.Width, Height = start.Height, IsHitTestVisible = false };
+        System.Windows.Controls.Panel.SetZIndex(hero, 100);
+        Canvas.SetLeft(hero, start.X); Canvas.SetTop(hero, start.Y);
+        _shell.Children.Add(hero);
+        var began = DateTime.UtcNow;
+        _heroStep = (_, _) =>
+        {
+            if (to.ActualWidth <= 0 || PresentationSource.FromVisual(to) is null) return; // not laid out yet
+            Rect end;
+            try { end = to.TransformToAncestor(_shell).TransformBounds(new Rect(to.RenderSize)); } catch (InvalidOperationException) { FinishHero(); return; }
+            var k = Math.Min(1, (DateTime.UtcNow - began).TotalMilliseconds / 420);
+            // Quick to leave, gentle to land, with the slightest overshoot.
+            var e = 1 + 2.2 * Math.Pow(k - 1, 3) + 1.2 * Math.Pow(k - 1, 2);
+            double L(double a, double b) => a + (b - a) * e;
+            Canvas.SetLeft(hero, L(start.X, end.X)); Canvas.SetTop(hero, L(start.Y, end.Y));
+            hero.Width = Math.Max(1, L(start.Width, end.Width)); hero.Height = Math.Max(1, L(start.Height, end.Height));
+            hero.CornerRadius = new CornerRadius(Math.Max(0, L(r0, to is Border tb ? tb.CornerRadius.TopLeft : r0)));
+            if (k >= 1) FinishHero();
+        };
+        CompositionTarget.Rendering += _heroStep;
     }
 
     void Resize()
@@ -318,6 +372,7 @@ sealed class NotchWindow : Window, IHost
         _lastFrame = now;
         foreach (var s in Springs) s.Step(dt, _growing ? .42 : .28, _bounce ? .52 : _growing ? .78 : 1);
         _shell.Refresh();
+        _glow.Refresh();
         if (Springs.All(s => s.Settled)) { _bounce = false; CompositionTarget.Rendering -= Frame; }
     }
 
@@ -471,6 +526,7 @@ sealed class NotchWindow : Window, IHost
     /// Springs back open from bubble size at a new place.
     void MoveTo(Dock dock)
     {
+        FinishHero();
         _shell.Children.Clear();
         _view = null; _key = "";
         _shell.Dock = dock;
@@ -510,7 +566,7 @@ sealed class NotchWindow : Window, IHost
             var y = _shell.Dock.Side switch { Side.Top => 12, Side.Bottom => _area.Height - 12, _ => b.CenterY };
             var (px, py) = _screen.ToPx(x, y);
             var (covered, full) = Native.Probe(_hwnd, px, py, _screen.Bounds);
-            if (_drag is null && (covered != _covered || full != _fullscreen)) { _covered = covered; _fullscreen = full; Sync(); Native.KeepOnTop(_hwnd); }
+            if (_drag is null && (covered != _covered || full != _fullscreen)) { _covered = covered; _fullscreen = full; Sync(); Native.KeepOnTop(_hwnd); Place(); }
         }
         if (now - _lastSweep > TimeSpan.FromSeconds(1))
         {
@@ -628,7 +684,18 @@ sealed class NotchWindow : Window, IHost
         UpdateLayout(); _shell.Refresh(); UpdateLayout();
     }
     internal void SetDockForPicture(Dock d) { _shell.Dock = d; Place(); }
+#if DEBUG
+    /// Presses the first button of that name in the view, the way a click would.
+    internal void PressForTest(string name)
+    {
+        static IEnumerable<DependencyObject> All(DependencyObject d) { yield return d; for (var i = 0; i < VisualTreeHelper.GetChildrenCount(d); i++) foreach (var c in All(VisualTreeHelper.GetChild(d, i))) yield return c; }
+        if (_view is null) return;
+        if (All(_view).OfType<Button>().FirstOrDefault(b => System.Windows.Automation.AutomationProperties.GetName(b) == name) is { } btn)
+            ((System.Windows.Automation.Provider.IInvokeProvider)new System.Windows.Automation.Peers.ButtonAutomationPeer(btn).GetPattern(System.Windows.Automation.Peers.PatternInterface.Invoke)).Invoke();
+    }
+#endif
     internal FrameworkElement ShellElement => _shell;
+    internal FrameworkElement? GlowElement => _glow.Content as FrameworkElement;
     internal Box ShellBody => _shell.LocalBody();
     internal double ShellEar => _shell.Ear.Value;
     internal Dock ShellDock => _shell.Dock;

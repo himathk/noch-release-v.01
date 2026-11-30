@@ -44,6 +44,8 @@ abstract class View : ContentControl
     public double Radius { get; protected init; } = 24;
     public double Ear { get; protected init; } = 10;
     public virtual bool ClickThrough => false;
+    /// Something that carries over to the next view, growing or shrinking into its place there, like an album cover.
+    public virtual FrameworkElement? Hero => null;
     protected View(IHost host)
     {
         Host = host; Focusable = false; HorizontalContentAlignment = HorizontalAlignment.Stretch;
@@ -159,6 +161,8 @@ sealed class CompactView : View
         col.Margin = new Thickness(0, 14, 0, 14);
         Content = new Border { Background = Brushes.Transparent, Child = col };
     }
+
+    public override FrameworkElement? Hero => _show.HasFlag(Show.Music) ? _cover : null;
 
     static UIElement Tap(UIElement e, Action a)
     {
@@ -608,6 +612,8 @@ sealed class PlayerView : View
         Content = all;
         Update(); Tick();
     }
+
+    public override FrameworkElement? Hero => _cover;
 
     public override void Update()
     {

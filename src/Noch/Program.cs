@@ -1,6 +1,7 @@
 using System.IO;
 using System.Reflection;
 using System.Windows;
+using System.Windows.Media;
 using System.Windows.Threading;
 using Noch.Core;
 using Velopack;
@@ -126,7 +127,36 @@ static class Program
             {
                 var step = 0;
                 var mode = Environment.GetEnvironmentVariable("NOCH_DEMO");
-                if (mode == "habits")
+                if (mode == "polish")
+                {
+                    // A track playing, the player opened and closed again, then a reminder answered; pictures drawn from the windows.
+                    var art = Shots.Art();
+                    typeof(MediaService).GetProperty("Current")!.SetValue(_media, new NowPlaying
+                    {
+                        Title = "Low Tide", Artist = "Mara Vell", Source = "Spotify", Playing = true, Position = TimeSpan.FromSeconds(96), Duration = TimeSpan.FromSeconds(241),
+                        At = DateTimeOffset.Now, CanNext = true, CanPrevious = true, CanSeek = true, Art = art, Tint = MediaService.TintOf(art)
+                    });
+                    DotMatrix.MusicPlaying = true;
+                    var dir = Environment.GetEnvironmentVariable("NOCH_VOICE_SHOTS")!;
+                    var n = 0; var label = "bar"; var fast = false; var last = DateTime.MinValue;
+                    void Shoot(object? o, EventArgs e)
+                    {
+                        if (DateTime.UtcNow - last < TimeSpan.FromMilliseconds(fast ? 40 : 400)) return;
+                        last = DateTime.UtcNow;
+                        Shots.Save(_window, Path.Combine(dir, $"polish-{n++:000}-{label}.png"));
+                        if (n > 400) CompositionTarget.Rendering -= Shoot;
+                    }
+                    CompositionTarget.Rendering += Shoot;
+                    var at = 0;
+                    Action[] steps = [() => _window.Sync(), () => { label = "open"; fast = true; _window.OpenPinned(Noch.Core.Panel.Player); }, () => { fast = false; label = "player"; },
+                        () => { label = "close"; fast = true; _window.Dismiss(); }, () => { fast = false; label = "bar2"; },
+                        () => { label = "reminder"; _s.Habits.Show(Habit.Water); _s.Habits.Show(Habit.Walk); },
+                        () => { label = "done"; fast = true; _window.PressForTest("Done"); }, () => { fast = false; label = "after"; }, () => CompositionTarget.Rendering -= Shoot];
+                    var next = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1.5) };
+                    next.Tick += (_, _) => { if (at < steps.Length) steps[at++](); else next.Stop(); };
+                    next.Start();
+                }
+                else if (mode == "habits")
                 {
                     // Two due, a third joins them, then each is answered in turn; pictures are drawn from the window.
                     var n = 0; var at = 0;

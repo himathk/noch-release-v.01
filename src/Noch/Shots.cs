@@ -182,6 +182,8 @@ static class Shots
         using (var dc = dv.RenderOpen())
         {
             dc.DrawRectangle(new LinearGradientBrush(Color.FromRgb(0x79, 0xA9, 0xCF), Color.FromRgb(0xC2, 0xDB, 0xE6), 90), null, new Rect(box));
+            // The glow lives in its own window just behind, at the same place.
+            if (w.GlowElement is { } glow) dc.DrawRectangle(new VisualBrush(glow) { Stretch = Stretch.None, AlignmentX = AlignmentX.Left, AlignmentY = AlignmentY.Top, ViewboxUnits = BrushMappingMode.Absolute, Viewbox = new Rect(b.X - l, b.Y - t, box.Width, box.Height) }, null, new Rect(box));
             dc.DrawRectangle(new VisualBrush(w.ShellElement) { Stretch = Stretch.None, AlignmentX = AlignmentX.Left, AlignmentY = AlignmentY.Top, ViewboxUnits = BrushMappingMode.Absolute, Viewbox = new Rect(b.X - l, b.Y - t, box.Width, box.Height) }, null, new Rect(box));
         }
         Write(dv, (int)(box.Width * k), (int)(box.Height * k), 96 * k, path);
@@ -197,7 +199,7 @@ static class Shots
         return ms.ToArray();
     }
 
-    static BitmapSource Art()
+    internal static BitmapSource Art()
     {
         var dv = new DrawingVisual();
         using (var dc = dv.RenderOpen())

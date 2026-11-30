@@ -325,10 +325,23 @@ sealed class ReminderView : View
             text.Children.Add(Strong(HabitService.Title(habit)));
             text.Children.Add(Caption(detail));
             var right = Row(6);
+            var dots = new DotMatrix(HabitService.Picture(habit), 1.3);
+            var done = false;
+            // Done draws a tick in the dots first, then the row folds away.
+            void Finish()
+            {
+                if (!h.Armed || done) return;
+                done = true;
+                dots.Kind = Dots.Done;
+                text.Opacity = right.Opacity = .4; right.IsHitTestVisible = false;
+                var wait = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(SystemParameters.ClientAreaAnimation ? 700 : 0) };
+                wait.Tick += (_, _) => { wait.Stop(); h.S.Habits.Done(habit); };
+                wait.Start();
+            }
             // Ignored for a moment after the card drops, like every other button on the notch.
-            right.Children.Add(NoticeView.Small("Later", () => { if (h.Armed) h.S.Habits.Later(habit); }, quiet: true));
-            right.Children.Add(NoticeView.Small("Done", () => { if (h.Armed) h.S.Habits.Done(habit); }));
-            col.Children.Add(Bar(new DotMatrix(HabitService.Picture(habit), 1.3), text, right));
+            right.Children.Add(NoticeView.Small("Later", () => { if (h.Armed && !done) h.S.Habits.Later(habit); }, quiet: true));
+            right.Children.Add(NoticeView.Small("Done", Finish));
+            col.Children.Add(Bar(dots, text, right));
         }
         col.Margin = new Thickness(14, 11, 14, 11);
         Content = new Border { Background = Brushes.Transparent, Child = col };
