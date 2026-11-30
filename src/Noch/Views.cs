@@ -147,7 +147,7 @@ sealed class CompactView : View
         bar.Margin = new Thickness(12, 0, 12, 0); bar.VerticalAlignment = VerticalAlignment.Center;
         var holder = new Grid { Background = Brushes.Transparent, Height = 36 };
         // When music leads the bar, its colours rise from the bottom edge and move with it.
-        if (_first == Show.Music) holder.Children.Add(_aurora = new Aurora(() => h.Media.Current?.Playing == true ? Loudness.Now() : 0, h.Side, h.Media.Current?.Palette, .55, 50));
+        if (_first == Show.Music) holder.Children.Add(_aurora = new Aurora(() => h.Media.Current?.Playing == true ? Loudness.Now() : 0, h.Side, h.Media.Current?.Palette, .7, 40, calm: true));
         holder.Children.Add(bar);
         Content = holder;
         Update(); Tick();
@@ -617,7 +617,7 @@ sealed class PlayerView : View
         ((FrameworkElement)all.Children[1]).Margin = new Thickness(0, 4, 0, 0);
         all.Margin = new Thickness(16, 16, 16, 8);
         // The cover's colours rise softly behind the controls.
-        _aurora = new Aurora(() => h.Media.Current?.Playing == true ? Loudness.Now() : 0, h.Side, h.Media.Current?.Palette, .5, 50) { Height = 72, VerticalAlignment = h.Side == Side.Bottom ? VerticalAlignment.Top : VerticalAlignment.Bottom };
+        _aurora = new Aurora(() => h.Media.Current?.Playing == true ? Loudness.Now() : 0, h.Side, h.Media.Current?.Palette, .75, 40, calm: true) { Height = 84, VerticalAlignment = h.Side == Side.Bottom ? VerticalAlignment.Top : VerticalAlignment.Bottom };
         var holder = new Grid();
         holder.Children.Add(_aurora); holder.Children.Add(all);
         Content = holder;

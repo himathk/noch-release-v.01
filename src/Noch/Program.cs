@@ -117,6 +117,10 @@ static class Program
             _ = _s.Notifications.Start();
             _ = new PowerWatch(notices, () => _settings.PowerAlerts);
             WhatsNew();
+#if DEBUG
+            // Test pictures must not show what is really playing.
+            if (Environment.GetEnvironmentVariable("NOCH_NO_MEDIA") is null)
+#endif
             _media.Start();
             Tray();
             if (!_settings.Welcomed) { _settings.Welcomed = true; _settings.Save(); _window.Welcome(); }
@@ -134,7 +138,8 @@ static class Program
                     typeof(MediaService).GetProperty("Current")!.SetValue(_media, new NowPlaying
                     {
                         Title = "Low Tide", Artist = "Mara Vell", Source = "Spotify", Playing = true, Position = TimeSpan.FromSeconds(96), Duration = TimeSpan.FromSeconds(241),
-                        At = DateTimeOffset.Now, CanNext = true, CanPrevious = true, CanSeek = true, Art = art, Tint = MediaService.TintOf(art), Palette = MediaService.PaletteOf(art)
+                        At = DateTimeOffset.Now, CanNext = true, CanPrevious = true, CanSeek = true, Art = art, Tint = MediaService.TintOf(art),
+                        Palette = Environment.GetEnvironmentVariable("NOCH_TEST_PALETTE") == "muted" ? [Color.FromRgb(0xE6, 0xC8, 0xB4), Color.FromRgb(0xC9, 0xA9, 0x94), Color.FromRgb(0xF1, 0xE7, 0xDF)] : MediaService.PaletteOf(art)
                     });
                     DotMatrix.MusicPlaying = true;
                     Loudness.Fake = () => .55 + .45 * Math.Sin(DateTime.UtcNow.TimeOfDay.TotalSeconds * 5);
