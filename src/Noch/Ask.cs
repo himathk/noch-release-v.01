@@ -28,6 +28,15 @@ abstract class Assistant
         + "lines marked [You] are the user's microphone, the user or people in the room with them. "
         + "Reply in plain text with no markdown. Search the web when the question needs current information. Never change files or run programs.";
 
+    /// For the summary when listening in stops.
+    public const string Summary = "You write a short summary of a meeting or conversation the user just had. It is shown in a small notch at the top of their Windows screen, and they may copy it into notes or a message. "
+        + "You get a transcript written by speech recognition, so expect mistakes in it. Lines marked [Them] are the sound from the computer, usually other people on a call; "
+        + "lines marked [You] are the user's microphone, the user or people in the room with them. "
+        + "Reply in plain text with no markdown. Start with two or three sentences on what it was about. Then add only those of these parts that have something in them, "
+        + "each with its name on a line of its own and short lines under it starting with a bullet (•): Decided, To do (say who, when the transcript says), Open questions. "
+        + "Keep it under 160 words. Never make up names, dates or numbers that are not in the transcript. "
+        + "If nothing worth summing up was said, reply with exactly SKIP. Never search the web, change files or run programs.";
+
     /// The folder questions are asked from. It holds nothing, so no project's rules or tools come along.
     public static string Folder => Path.Combine(Settings.Folder, "ask");
 
@@ -100,7 +109,7 @@ sealed class ClaudeCode : Assistant
     Process Start(string text)
     {
         Directory.CreateDirectory(Folder);
-        var brief = Path.Combine(Folder, text == Meeting ? "meeting.txt" : "brief.txt");
+        var brief = Path.Combine(Folder, text == Meeting ? "meeting.txt" : text == Summary ? "summary.txt" : "brief.txt");
         File.WriteAllText(brief, text);
         var p = new ProcessStartInfo(Exe!)
         {

@@ -17,6 +17,8 @@ sealed class ListenIn
     readonly VoiceService _voice;
     readonly Dispatcher _ui = Dispatcher.CurrentDispatcher;
     readonly List<Line> _lines = [];
+    /// Everything said, for the summary at the end. Only ever in memory.
+    readonly List<Line> _all = [];
     Microphone? _mic;
     IDisposable? _pc;
     Chunker? _micChunks, _pcChunks;
@@ -51,7 +53,7 @@ sealed class ListenIn
     {
         if (On) return;
         if (!File.Exists(VoiceService.ModelPath)) { _voice.NeedModel(); return; }
-        _lines.Clear(); Latest = ""; _waiting = null;
+        _lines.Clear(); _all.Clear(); Latest = ""; _waiting = null;
         _micChunks = new(); _pcChunks = new();
         _heard = Channel.CreateUnbounded<(string, float[])>();
         _run = new();
@@ -74,8 +76,12 @@ sealed class ListenIn
         _pc?.Dispose(); _pc = null;
         _heard?.Writer.TryComplete();
         _who?.Cool(); _who = null;
-        _lines.Clear(); Latest = "";
+        var said = _all.ToList();
+        _lines.Clear(); _all.Clear(); Latest = "";
         Changed?.Invoke();
+        // Once it has stopped listening, what was said is summed up, and then forgotten.
+        if (MeetingNotes.Worth(said.Select(l => l.Text)))
+            _voice.Summarize(MeetingNotes.Prompt(said.Select(l => (l.Who, l.Text)), DateTime.UtcNow - Started), DateTime.UtcNow - Started, Assistant.Pick(_settings));
     }
 
     void Feed(string who, Chunker chunks, float[] samples)
@@ -109,6 +115,8 @@ sealed class ListenIn
         if (who == "You" && _lines.Any(l => l.Who == "Them" && now - l.At < TimeSpan.FromSeconds(20) && Same(l.Text, text))) return;
         _lines.Add(new(now, who, text));
         if (_lines.Count > 300) _lines.RemoveRange(0, 100);
+        _all.Add(new(now, who, text));
+        if (_all.Count > 6000) _all.RemoveRange(0, 1000);
         Latest = text;
         Changed?.Invoke();
         if (Questions.In(text).LastOrDefault() is { } q) Ask(q);

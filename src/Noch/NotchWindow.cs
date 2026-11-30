@@ -186,6 +186,9 @@ sealed class NotchWindow : Window, IHost
 
     // ---- what to show ----
 
+    /// A meeting summary lingers to be read, so an agent waiting for an answer goes first, and the summary comes back after.
+    bool SummaryWaits => S.Voice.Now == VoiceService.Phase.Summary && Hub.Pending.Count > 0;
+
     bool MusicVisible => Media.Current is { } m && (m.Playing || DateTime.UtcNow - Media.LastPlaying < TimeSpan.FromSeconds(10));
 
     public void Sync()
@@ -193,7 +196,7 @@ sealed class NotchWindow : Window, IHost
         if (_hwnd == IntPtr.Zero || _quiet) return;
         if (_panel == Panel.Player && Media.Current is null) _panel = Panel.None;
         var notice = S.Notices.Current;
-        var scene = new Scene(_fullscreen, _covered && !_settings.AlwaysFull, _panel, MusicVisible, S.Timer.Active, S.Calendar.Soon(DateTime.UtcNow) != null, notice, S.Timer.Quiet, S.Voice.Showing && _drag is null, S.Listen.On, S.Habits.Showing.Count > 0);
+        var scene = new Scene(_fullscreen, _covered && !_settings.AlwaysFull, _panel, MusicVisible, S.Timer.Active, S.Calendar.Soon(DateTime.UtcNow) != null, notice, S.Timer.Quiet, S.Voice.Showing && _drag is null && !SummaryWaits, S.Listen.On, S.Habits.Showing.Count > 0);
         State = Presenter.Choose(Hub, scene);
         var show = scene.Bar(Hub.Sessions.Any(Presenter.Active));
         if (_drag != null) { _drag.Kind = BubbleDots; return; }
@@ -205,7 +208,7 @@ sealed class NotchWindow : Window, IHost
             NotchState.Compact => State + ":" + (int)show,
             NotchState.Reminders => State + ":" + string.Join(",", S.Habits.Showing.Select(x => x.Habit)),
             // A streaming answer is the same card growing, not a new one each word.
-            NotchState.Voice => State + ":" + S.Voice.Now + (S.Voice.Now == VoiceService.Phase.Answer ? "" : S.Voice.Text) + S.Voice.Question,
+            NotchState.Voice => State + ":" + S.Voice.Now + (S.Voice.Now is VoiceService.Phase.Answer or VoiceService.Phase.Summary ? "" : S.Voice.Text) + S.Voice.Question,
             // A level moving up or down is the same message.
             NotchState.Notice => State + ":" + notice?.Id + (notice?.Kind == NoticeKind.Volume ? "" : notice?.At.Ticks),
             _ => State.ToString()

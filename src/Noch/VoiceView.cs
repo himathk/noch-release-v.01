@@ -12,7 +12,7 @@ namespace Noch;
 sealed class VoiceView : View
 {
     readonly VoiceService _v;
-    readonly TextBlock? _clock, _percent, _answer;
+    readonly TextBlock? _clock, _percent, _answer, _summary;
 
     public VoiceView(IHost h) : base(h)
     {
@@ -72,6 +72,38 @@ sealed class VoiceView : View
                 Content = NoticeView.Tappable(h, col, "Clear", _v.Dismiss);
                 break;
             }
+            case Phase.Summing:
+            {
+                W = 440;
+                var col = Col(3);
+                col.Children.Add(Caption("Asking " + _v.By));
+                col.Children.Add(Label($"Summing up {MeetingNotes.Length(_v.Length)} of meeting", Text2));
+                var bar = Bar(new DotMatrix(Dots.Think) { VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 2, 0, 0) }, col, null);
+                bar.Margin = new Thickness(16, 11, 16, 12);
+                Content = NoticeView.Tappable(h, bar, "Stop", _v.Dismiss);
+                break;
+            }
+            case Phase.Summary:
+            {
+                // Not one big button like the other cards: a stray click must not throw the summary away.
+                W = 460;
+                var text = _summary = Label(_v.Text);
+                text.TextWrapping = TextWrapping.Wrap; text.TextTrimming = TextTrimming.None;
+                var copied = Strong("Copy");
+                var copy = Theme.Button(copied, "Copy", () =>
+                {
+                    try { Clipboard.SetText(_v.Text); copied.Text = "Copied"; } catch (Exception e) { Program.Log(e); copied.Text = "Try again"; }
+                });
+                var buttons = Row(8);
+                buttons.Children.Add(copy); buttons.Children.Add(NoticeView.Small("Clear", _v.Dismiss, quiet: true));
+                var col = Col(8);
+                col.Children.Add(Caption($"Meeting summary · {MeetingNotes.Length(_v.Length)}"));
+                col.Children.Add(new ScrollViewer { Content = text, MaxHeight = 300, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false });
+                col.Children.Add(buttons);
+                col.Margin = new Thickness(16, 12, 16, 14);
+                Content = new Border { Background = Brushes.Transparent, Child = col };
+                break;
+            }
             case Phase.NeedsModel:
             {
                 W = 420;
@@ -111,6 +143,7 @@ sealed class VoiceView : View
         if (_percent != null) _percent.Text = (int)(_v.Progress * 100) + "%";
         // The answer grows in place as it streams in.
         if (_answer != null && _v.Now == Phase.Answer) _answer.Text = _v.Text;
+        if (_summary != null && _v.Now == Phase.Summary) _summary.Text = _v.Text;
     }
     public override void Tick() { if (_clock != null) _clock.Text = Clock(DateTime.UtcNow - _v.Started); }
 }

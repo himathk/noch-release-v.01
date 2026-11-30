@@ -10,7 +10,7 @@ namespace Noch;
 /// Hold Ctrl and Alt, talk, let go: what was said is written down on this PC.
 sealed class VoiceService
 {
-    public enum Phase { Off, Listening, Working, Said, Asking, Answer, Note, NeedsModel, Downloading }
+    public enum Phase { Off, Listening, Working, Said, Asking, Answer, Note, NeedsModel, Downloading, Summing, Summary }
 
     const string ModelName = "ggml-base.en.bin";
     const string ModelUrl = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/" + ModelName;
@@ -32,6 +32,8 @@ sealed class VoiceService
     /// Who is answering: Claude or Codex.
     public string By { get; private set; } = "";
     public DateTime Started { get; private set; }
+    /// How long the meeting being summed up went on.
+    public TimeSpan Length { get; private set; }
     public double Progress { get; private set; }
     /// How loud it is right now, 0 to 1.
     public double Level => _mic?.Level ?? 0;
@@ -44,7 +46,7 @@ sealed class VoiceService
     {
         _settings = settings;
         _keys.Tick += (_, _) => WatchKeys();
-        _away.Tick += (_, _) => { _away.Stop(); if (Now is Phase.Said or Phase.Answer or Phase.Note or Phase.NeedsModel) Set(Phase.Off); };
+        _away.Tick += (_, _) => { _away.Stop(); if (Now is Phase.Said or Phase.Answer or Phase.Note or Phase.NeedsModel or Phase.Summary) Set(Phase.Off); };
         _keys.Start();
     }
 
@@ -175,6 +177,36 @@ sealed class VoiceService
         Set(Phase.Answer, text, final ? TimeSpan.FromSeconds(Math.Clamp(15 + text.Length / 10.0, 30, 120)) : null);
     }
 
+    /// Listening in stopped: the meeting is summed up and shown, to read or copy. Nothing is kept afterwards.
+    public async void Summarize(string prompt, TimeSpan length, Assistant? who)
+    {
+        if (who is null || Now is Phase.Listening or Phase.Working or Phase.Asking or Phase.Downloading) return;
+        _work?.Cancel();
+        var work = _work = new CancellationTokenSource();
+        Length = length; By = who.Name;
+        Set(Phase.Summing);
+        try
+        {
+            using var limit = CancellationTokenSource.CreateLinkedTokenSource(work.Token);
+            limit.CancelAfter(TimeSpan.FromMinutes(3));
+            void Partial(string so) => _ui.BeginInvoke(() =>
+            {
+                if (!work.IsCancellationRequested && Now is Phase.Summing or Phase.Summary && MeetingNotes.Clean(so) is { Length: > 0 } t) Set(Phase.Summary, t);
+            });
+            string reply;
+            try { reply = await who.Ask(prompt, Partial, limit.Token, Assistant.Summary); }
+            catch (OperationCanceledException) when (!work.IsCancellationRequested) { throw new AskProblem($"{who.Name} took too long to sum up the meeting"); }
+            if (work.IsCancellationRequested) return;
+            await _ui.InvokeAsync(() => { }, DispatcherPriority.Background);
+            if (work.IsCancellationRequested) return;
+            // Long enough to read and copy, but it does not stand in front of everything else for good.
+            if (MeetingNotes.Clean(reply) is { Length: > 0 } text) Set(Phase.Summary, text, TimeSpan.FromMinutes(5));
+            else Set(Phase.Note, "Nothing in that meeting to sum up", TimeSpan.FromSeconds(4));
+        }
+        catch (AskProblem p) when (!work.IsCancellationRequested) { Set(Phase.Note, p.Message, TimeSpan.FromSeconds(8)); }
+        catch (Exception e) when (!work.IsCancellationRequested) { Program.Log(e); Set(Phase.Note, "Couldn't sum up the meeting", TimeSpan.FromSeconds(4)); }
+    }
+
     /// It started answering, then decided the question needed no help.
     public void Withdraw(string question) { if (Now == Phase.Answer && Question == question) Set(Phase.Off); }
 
@@ -187,7 +219,7 @@ sealed class VoiceService
     {
         if (Now is Phase.Listening or Phase.Working or Phase.Downloading) return;
         // Waved away while waiting: the answer is no longer wanted.
-        if (Now == Phase.Asking) _work?.Cancel();
+        if (Now is Phase.Asking or Phase.Summing or Phase.Summary) _work?.Cancel();
         Set(Phase.Off);
     }
 
