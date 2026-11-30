@@ -16,7 +16,7 @@ sealed class ShadowWindow : Window
 {
     /// Room around the notch's window for the shadow to spread into.
     public const double Pad = 64;
-    readonly Grid _layers = new() { IsHitTestVisible = false };
+    readonly Grid _layers = new() { IsHitTestVisible = false, Opacity = 0 };
     IntPtr _h;
 
     public ShadowWindow(Shell shell, double width, double height)
@@ -49,19 +49,35 @@ sealed class ShadowWindow : Window
     /// Back just beneath the notch, after the notch was brought to the top again.
     public void Lift(IntPtr notch) { if (_h != IntPtr.Zero) Native.Below(_h, notch); }
 
+    bool _open;
+    /// Whether the card is on its way open. Closing, the shadow goes at once rather than shrinking with the card:
+    /// blurring a large window again on every frame would slow the closing down.
+    public void Open(bool on)
+    {
+        if (_open == on) return;
+        _open = on;
+        foreach (var s in _layers.Children.OfType<Shade>()) s.Live = on;
+        if (!SystemParameters.ClientAreaAnimation) { _layers.BeginAnimation(OpacityProperty, null); _layers.Opacity = on ? 1 : 0; return; }
+        _layers.BeginAnimation(OpacityProperty, new DoubleAnimation(on ? 1 : 0, TimeSpan.FromMilliseconds(on ? 200 : 90)));
+    }
+
     /// The shape of the notch, blurred, a little away from the edge it hangs from. Only open cards get it: it fades in
     /// as the card grows past the size of the bar, so the thin lip and the bar never wear one.
     sealed class Shade : FrameworkElement
     {
         readonly Shell _shell;
         readonly double _drop, _strength;
+        bool _live;
+
+        /// Only follows the card while it is open or opening.
+        public bool Live { get => _live; set { _live = value; if (value) InvalidateVisual(); } }
 
         public Shade(Shell shell, double blur, double drop, double strength)
         {
             _shell = shell; _drop = drop; _strength = strength;
             IsHitTestVisible = false;
             Effect = new BlurEffect { Radius = blur, KernelType = KernelType.Gaussian, RenderingBias = RenderingBias.Performance };
-            shell.Refreshed += InvalidateVisual;
+            shell.Refreshed += () => { if (_live) InvalidateVisual(); };
         }
 
         protected override void OnRender(DrawingContext dc)

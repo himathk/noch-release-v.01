@@ -281,7 +281,9 @@ sealed class NotchWindow : Window, IHost
         if (old != null)
         {
             old.IsHitTestVisible = false;
-            var fade = new DoubleAnimation(0, TimeSpan.FromMilliseconds(60));
+            // Closing onto the bar, the card stays a moment as the body shrinks over it, so there is never an empty black shape.
+            var closing = next is CompactView or RestView or StripView && old is not (CompactView or RestView or StripView);
+            var fade = new DoubleAnimation(0, TimeSpan.FromMilliseconds(closing && Motion ? 160 : 60));
             fade.Completed += (_, _) => _shell.Children.Remove(old);
             old.BeginAnimation(OpacityProperty, fade);
         }
@@ -355,6 +357,7 @@ sealed class NotchWindow : Window, IHost
         if (w == _shell.W.Target && h == _shell.H.Target && _view.Radius == _shell.R.Target && _view.Ear == _shell.Ear.Target && !_bounce) { _shell.Refresh(); return; }
         _growing = w * h > _shell.W.Target * _shell.H.Target;
         (_shell.W.Target, _shell.H.Target, _shell.R.Target, _shell.Ear.Target) = (w, h, _view.Radius, _view.Ear);
+        _shadow.Open((Vertical ? w : h) > 60 && _drag is null);
         Retarget();
         if (!Motion || _quiet) { foreach (var s in Springs) s.Snap(s.Target); _bounce = false; _shell.Refresh(); return; }
         CompositionTarget.Rendering -= Frame;
@@ -379,7 +382,8 @@ sealed class NotchWindow : Window, IHost
         var dt = Math.Min((now - _lastFrame).TotalSeconds, .05);
         if (dt <= 0) return;
         _lastFrame = now;
-        foreach (var s in Springs) s.Step(dt, _growing ? .42 : .28, _bounce ? .52 : _growing ? .78 : 1);
+        // Closing is quicker than opening, so the body never hangs about below what it is closing onto.
+        foreach (var s in Springs) s.Step(dt, _growing ? .42 : .22, _bounce ? .52 : _growing ? .78 : 1);
         _shell.Refresh();
         if (Springs.All(s => s.Settled)) { _bounce = false; CompositionTarget.Rendering -= Frame; }
     }
@@ -483,6 +487,7 @@ sealed class NotchWindow : Window, IHost
             v.BeginAnimation(OpacityProperty, new DoubleAnimation(0, TimeSpan.FromMilliseconds(60)));
         }
         _growing = _bounce = false;
+        _shadow.Open(false);
         (_shell.W.Target, _shell.H.Target) = Vertical ? (0.0, Bubble.Melted) : (Bubble.Melted, 0.0);
         CompositionTarget.Rendering -= Frame;
         _lastFrame = DateTime.UtcNow;
