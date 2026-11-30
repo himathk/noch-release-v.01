@@ -1,7 +1,7 @@
 namespace Noch.Core;
 
 /// Most urgent last, so they can be compared.
-public enum NoticeKind { Volume, Info, Power, App, Timer, Warning, Meeting }
+public enum NoticeKind { Volume, Info, Reminder, Power, App, Timer, Warning, Meeting }
 
 /// A short message from something other than an agent.
 public sealed record Notice(string Id, NoticeKind Kind, string Title, string Detail = "")
@@ -13,6 +13,8 @@ public sealed record Notice(string Id, NoticeKind Kind, string Title, string Det
     public string? SideLabel { get; init; }
     public Action? Side { get; init; }
     public TimeSpan Life { get; init; } = TimeSpan.FromSeconds(5);
+    /// Clicking the card itself, rather than one of its buttons.
+    public Action? Tapped { get; init; }
     /// A picture for the app it came from. Opaque here, an image in the app.
     public object? Icon { get; init; }
     /// 0 to 1 for things that have a level, such as volume or battery.
@@ -50,6 +52,8 @@ public sealed class Notices
         }
         Changed?.Invoke();
     }
+
+    public bool Has(string id) { lock (_gate) return _list.Any(x => x.Id == id); }
 
     public void Dismiss(string id)
     {

@@ -104,7 +104,7 @@ static class Program
             {
                 Settings = _settings, Hub = _hub, Media = _media, Notices = notices, Sounds = sounds, Usage = new Usage(), Timer = new FocusTimer(_settings.Focus),
                 Shelf = new Shelf(Path.Combine(Settings.Folder, "shelf.json")), Stats = new Stats(Path.Combine(Settings.Folder, "stats.json")),
-                Calendar = new CalendarService(_settings, notices, sounds), Notifications = new NotificationService(_settings, notices), Voice = voice, Listen = new ListenIn(_settings, voice), OpenSettings = OpenSettings
+                Calendar = new CalendarService(_settings, notices, sounds), Notifications = new NotificationService(_settings, notices), Voice = voice, Listen = new ListenIn(_settings, voice), Habits = new HabitService(_settings, notices, sounds), OpenSettings = OpenSettings
             };
             _hub.Hidden = Assistant.Folder;
             _server = new HookServer(_hub, Name == "Noch" ? null : "noch-dev", _s.Usage);
@@ -126,7 +126,22 @@ static class Program
             {
                 var step = 0;
                 var mode = Environment.GetEnvironmentVariable("NOCH_DEMO");
-                if (mode == "listen" && Environment.GetEnvironmentVariable("NOCH_VOICE_FILE") is { } meeting)
+                if (mode == "habits")
+                {
+                    // Each reminder in turn, with pictures drawn from the window.
+                    var all = Enum.GetValues<Habit>();
+                    var i = 0; var n = 0;
+                    var next = new DispatcherTimer { Interval = TimeSpan.FromSeconds(4) };
+                    next.Tick += (_, _) => { if (i < all.Length) { _s.Notices.DismissKind(NoticeKind.Reminder); _s.Habits.Show(all[i++]); } else next.Stop(); };
+                    next.Start();
+                    if (Environment.GetEnvironmentVariable("NOCH_VOICE_SHOTS") is { } dir)
+                    {
+                        var shoot = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
+                        shoot.Tick += (_, _) => { if (_window.State == NotchState.Notice) Shots.Save(_window, Path.Combine(dir, $"habit-{n++:000}-{_s.Notices.Current?.Title}.png")); if (n > 120) shoot.Stop(); };
+                        shoot.Start();
+                    }
+                }
+                else if (mode == "listen" && Environment.GetEnvironmentVariable("NOCH_VOICE_FILE") is { } meeting)
                 {
                     var go = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
                     go.Tick += (_, _) => { go.Stop(); _s.Listen.DemoStart(meeting); };

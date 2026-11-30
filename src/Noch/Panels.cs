@@ -39,7 +39,8 @@ sealed class NoticeView : View
     {
         if (n.Kind == NoticeKind.Volume || n.Kind == NoticeKind.Power && n.Level != null) { W = 300; Height = 36; Radius = 14; Ear = 8; Level(n); return; }
         W = 400; Radius = 22;
-        UIElement left = n.Icon is BitmapSource icon
+        UIElement left = n.Icon is Dots pic ? new DotMatrix(pic, 1.3)
+            : n.Icon is BitmapSource icon
             ? new Border { Width = 28, Height = 28, CornerRadius = new CornerRadius(7), Background = new ImageBrush(icon) { Stretch = Stretch.Uniform }, VerticalAlignment = VerticalAlignment.Center }
             : new DotMatrix(n.Kind switch { NoticeKind.Meeting => Dots.Meeting, NoticeKind.Warning => Dots.Need, NoticeKind.Timer => Dots.Done, NoticeKind.App => Dots.Bell, _ => Dots.Idle });
         var text = Col(1);
@@ -53,7 +54,7 @@ sealed class NoticeView : View
         var bar = Bar(left, text, right.Children.Count > 0 ? right : null);
         bar.Margin = new Thickness(14, 11, 14, 11);
         // A click anywhere else on it puts it away.
-        Content = Tappable(h, bar, "Clear", Done);
+        Content = Tappable(h, bar, "Clear", () => { n.Tapped?.Invoke(); Done(); });
     }
 
     /// The whole card answers a click; buttons inside it keep their own. Ignored for its first moment on screen.

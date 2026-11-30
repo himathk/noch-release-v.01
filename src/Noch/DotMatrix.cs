@@ -5,7 +5,7 @@ using Noch.Core;
 
 namespace Noch;
 
-enum Dots { Idle, Think, Read, Search, Edit, Run, Need, Ask, Done, Fail, Music, Timer, Meeting, Bell, Speaker, Bolt, Listen }
+enum Dots { Idle, Think, Read, Search, Edit, Run, Need, Ask, Done, Fail, Music, Timer, Meeting, Bell, Speaker, Bolt, Listen, Water, Walk, Stretch, Eyes }
 
 /// The 5 by 5 dot display. The pattern says what an agent is doing.
 sealed class DotMatrix : FrameworkElement
@@ -22,6 +22,7 @@ sealed class DotMatrix : FrameworkElement
     /// How loud the meeting being listened in on is, 0 to 1.
     public static Func<double> ListenLevel = () => 0;
     static readonly double[] Heard = [1, 1, 1, 1, 1];
+    public static readonly Color WaterColor = (Color)ColorConverter.ConvertFromString("#5AA9FF");
     public static readonly Color ListenColor = (Color)ColorConverter.ConvertFromString("#36E2C8");
     /// Holds every display on one good-looking step, for pictures.
     public static void Pose() { _pose = true; foreach (var (b, i) in new[] { 3.0, 5, 2, 4, 1 }.Select((b, i) => (b, i))) Bars[i] = b; }
@@ -111,6 +112,24 @@ sealed class DotMatrix : FrameworkElement
             case Dots.Ask: return Bit("0111000010001000000000100", r, c) ? Breath[slow] : 0;
             case Dots.Fail: return Bit("1000101010001000101010001", r, c) ? Breath[slow] : 0;
             case Dots.Done: { var i = Array.IndexOf(Tick, r * 5 + c); return i >= 0 && i <= t ? 4 : 0; }
+            case Dots.Water:
+            {
+                // A glass filling from the bottom, then a little ripple on top before it empties and fills again.
+                if (c is 0 or 4 || r == 4) return 2;
+                var level = Math.Min(3, t / 3 % 8);
+                var top = 4 - level;
+                return r < top ? 0 : r == top ? (t % 2 == 0 ? 4 : 3) : 3;
+            }
+            case Dots.Walk: return Bit(t / 3 % 2 == 0 ? "0010001110001000101010001" : "0010001110001000010000100", r, c) ? r == 0 ? 4 : 3 : 0;
+            case Dots.Stretch: return Bit(t / 5 % 2 == 0 ? "1010101110001000010001010" : "0010001110101010010001010", r, c) ? r == 0 && c == 2 ? 4 : 3 : 0;
+            case Dots.Eyes:
+            {
+                // An eye that looks one way, then the other, and blinks now and then.
+                if (t % 16 == 15) return r == 2 ? 3 : 0;
+                var look = (t / 5 % 4) switch { 1 => 1, 3 => 3, _ => 2 };
+                if (r == 2 && c == look) return 4;
+                return Bit("0000001110100010111000000", r, c) ? 2 : 0;
+            }
             case Dots.Listen: { var h = (int)Math.Round(Heard[c]); var on = 5 - r <= h; return on ? 5 - r == h ? 4 : 2 : 0; }
             case Dots.Music: { var on = 5 - r <= (int)Math.Round(Bars[c]); return on ? 5 - r == (int)Math.Round(Bars[c]) ? 4 : 3 : 0; }
             case Dots.Timer:
@@ -135,7 +154,7 @@ sealed class DotMatrix : FrameworkElement
 
     protected override void OnRender(DrawingContext dc)
     {
-        var tone = For(_kind switch { Dots.Need or Dots.Ask => Theme.NeedColor, Dots.Done => Theme.DoneColor, Dots.Fail => Theme.FailColor, Dots.Music or Dots.Timer or Dots.Listen => _tint, Dots.Bolt => Theme.DoneColor, _ => Theme.TextColor });
+        var tone = For(_kind switch { Dots.Need or Dots.Ask => Theme.NeedColor, Dots.Done => Theme.DoneColor, Dots.Fail => Theme.FailColor, Dots.Music or Dots.Timer or Dots.Listen => _tint, Dots.Bolt or Dots.Walk => Theme.DoneColor, Dots.Water => WaterColor, Dots.Stretch => Theme.MediaColor, _ => Theme.TextColor });
         var t = _pose ? _kind is Dots.Done ? 9 : _kind is Dots.Edit ? 7 : _kind is Dots.Need or Dots.Ask or Dots.Fail ? 0 : 3 : (SystemParameters.ClientAreaAnimation ? _tick - _start : _kind == Dots.Done ? 9 : 3);
         for (var r = 0; r < 5; r++)
             for (var c = 0; c < 5; c++)

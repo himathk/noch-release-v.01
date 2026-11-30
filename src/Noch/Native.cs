@@ -28,6 +28,15 @@ static class Native
     [DllImport("user32")] public static extern bool UnregisterHotKey(IntPtr h, int id);
     [DllImport("user32")] public static extern bool GetCursorPos(out POINT p);
     [DllImport("user32")] public static extern short GetAsyncKeyState(int vk);
+    [StructLayout(LayoutKind.Sequential)] struct LASTINPUTINFO { public uint cbSize, dwTime; }
+    [DllImport("user32")] static extern bool GetLastInputInfo(ref LASTINPUTINFO i);
+
+    /// How long since the last key press or mouse move, anywhere.
+    public static TimeSpan Idle()
+    {
+        var i = new LASTINPUTINFO { cbSize = 8 };
+        return GetLastInputInfo(ref i) ? TimeSpan.FromMilliseconds(unchecked((uint)Environment.TickCount - i.dwTime)) : TimeSpan.Zero;
+    }
     [DllImport("user32")] static extern bool EnumWindows(EnumProc cb, IntPtr l);
     [DllImport("user32")] static extern bool IsWindowVisible(IntPtr h);
     [DllImport("user32")] static extern bool IsIconic(IntPtr h);

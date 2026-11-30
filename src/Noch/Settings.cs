@@ -27,6 +27,8 @@ sealed class Settings
     public bool PowerAlerts { get; set; } = true;
     public bool WheelVolume { get; set; } = true;
     public bool Shortcut { get; set; } = true;
+    /// Water, walking, stretching and eyes: which are on, and how often.
+    public Dictionary<Core.Habit, Core.HabitSetting> Habits { get; set; } = [];
     /// Hold Ctrl and Alt to talk to it.
     public bool Voice { get; set; } = true;
     /// When both are installed, which one answers.
@@ -44,7 +46,8 @@ sealed class Settings
         // A hand-edited file can hold anything.
         s.SoundVolume = double.IsFinite(s.SoundVolume) ? Math.Clamp(s.SoundVolume, 0, 1) : .5;
         s.FocusMinutes = Math.Clamp(s.FocusMinutes, 1, 240); s.BreakMinutes = Math.Clamp(s.BreakMinutes, 1, 120);
-        s.Focus ??= new(); s.MutedApps ??= [];
+        s.Focus ??= new(); s.MutedApps ??= []; s.Habits ??= [];
+        foreach (var h in s.Habits.Values) h.Minutes = Math.Clamp(h.Minutes, 5, 240);
         return s;
     }
 

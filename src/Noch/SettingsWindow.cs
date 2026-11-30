@@ -159,6 +159,14 @@ sealed class SettingsWindow : Window
         Toggle("Hold Ctrl Alt to talk", "It listens only while you hold both keys, then asks Claude Code or Codex. Ctrl Alt L listens in on a meeting until you press it again", () => st.Voice, on => { st.Voice = on; Save(); });
         if (Assistant.Both) Toggle("Answer with Codex", "Off: Claude Code answers", () => st.AnswerWithCodex, on => { st.AnswerWithCodex = on; Save(); });
 
+        Head("Reminders");
+        foreach (var (habit, title, detail, minutes) in Reminders.All)
+        {
+            HabitSetting Get() => st.Habits.TryGetValue(habit, out var x) ? x : st.Habits[habit] = new() { Minutes = minutes };
+            Toggle(title, detail, () => Get().On, on => { Get().On = on; Save(); });
+            Choice("Every", "", Reminders.Choices, Get().Minutes, v => { Get().Minutes = v; Save(); }, "min");
+        }
+
         Head("Your week");
         {
             var days = _s.Stats.Last(7, DateTime.Now);

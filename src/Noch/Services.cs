@@ -29,6 +29,7 @@ sealed class AppServices
     public required Sounds Sounds { get; init; }
     public required VoiceService Voice { get; init; }
     public required ListenIn Listen { get; init; }
+    public required HabitService Habits { get; init; }
     public Action OpenSettings { get; set; } = () => { };
 
     /// Opens a web address or file the way Windows would. Anything else is ignored.
@@ -257,6 +258,9 @@ sealed class CalendarService
 
     public Meeting? Next(DateTime now) => Meetings.FirstOrDefault(m => m.End > now && m.Start > now.AddMinutes(-10));
     /// Close enough to belong on the bar.
+    /// A meeting on the calendar is going on right now.
+    public bool InMeeting(DateTime now) => Meetings.Any(m => m.Start <= now && now < m.End);
+
     public Meeting? Soon(DateTime now) => Next(now) is { } m && m.Start - now < TimeSpan.FromMinutes(10) && now - m.Start < TimeSpan.FromMinutes(3) ? m : null;
 
     internal void Remind(DateTime now)
@@ -406,4 +410,43 @@ static class FileIcon
 
     [ComImport, Guid("BCC18B79-BA16-442F-80C4-8A59C30C463B"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     interface IShellItemImageFactory { void GetImage(SIZE size, int flags, out IntPtr bmp); }
+}
+
+/// Shows the reminders to drink, walk, stretch and rest the eyes, one at a time, when nothing more important is on.
+sealed class HabitService(Settings settings, Notices notices, Sounds sounds)
+{
+    readonly Reminders _clocks = new();
+    Habit? _showing;
+    bool _answered;
+
+    static string Id(Habit h) => "habit|" + h;
+
+    public static Dots Picture(Habit h) => h switch { Habit.Water => Dots.Water, Habit.Walk => Dots.Walk, Habit.Stretch => Dots.Stretch, _ => Dots.Eyes };
+
+    /// Once a second. `held` means a focus block, something full screen, a meeting, listening in, or an agent waiting.
+    public void Tick(DateTime now, bool held)
+    {
+        if (_showing is { } was && !notices.Has(Id(was)))
+        {
+            // It went away by itself without an answer: ask again a little later.
+            if (!_answered) _clocks.Later(was, now);
+            _showing = null;
+        }
+        if (_clocks.Tick(now, Native.Idle(), held || _showing != null, h => settings.Habits.GetValueOrDefault(h)) is { } due) Show(due);
+    }
+
+    public void Show(Habit h)
+    {
+        var (_, title, detail, _) = Reminders.All.First(a => a.Habit == h);
+        var since = (int)_clocks.Since(h).TotalMinutes;
+        _showing = h; _answered = false;
+        void Done() { _answered = true; _clocks.Done(h); }
+        notices.Post(new Notice(Id(h), NoticeKind.Reminder, title, h == Habit.Eyes ? detail : since > 0 ? $"It's been {since} minutes" : detail)
+        {
+            Icon = Picture(h), Life = TimeSpan.FromMinutes(1),
+            ActionLabel = "Done", Action = Done, Tapped = Done,
+            SideLabel = "Later", Side = () => { _answered = true; _clocks.Later(h, DateTime.UtcNow); }
+        });
+        sounds.Play(Sounds.Tone.Timer);
+    }
 }

@@ -514,6 +514,7 @@ sealed class NotchWindow : Window, IHost
             _lastSweep = now;
             Hub.Sweep(Native.ProcessAlive, now);
             S.Timer.Tick(now);
+            S.Habits.Tick(now, _fullscreen || S.Timer.Quiet || S.Calendar.InMeeting(now) || S.Listen.On || S.Voice.Showing || Hub.Pending.Count > 0);
             S.Notices.Tick(now, State == NotchState.Notice || _panel == Panel.Player && S.Notices.Current?.Kind == NoticeKind.Volume, State == NotchState.Notice && _shell.IsMouseOver);
             // Music that stopped a while ago, a meeting that came near: the bar may need to change.
             if (_drag is null && (State is NotchState.Compact or NotchState.Strip or NotchState.Rest) && Bar != _bar) { _bar = Bar; Sync(); }
