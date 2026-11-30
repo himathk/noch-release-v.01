@@ -28,3 +28,8 @@ jobs:
         run: dotnet vpk download github --repoUrl ${{ env.REPO }} --token $env:GH_TOKEN --outputDir releases
       - run: dotnet vpk pack --packId Noch --packTitle Noch --packAuthors Noch --packVersion ${{ steps.v.outputs.version }} --packDir publish --mainExe Noch.exe --icon src/Noch/noch.ico --outputDir releases
       - run: dotnet vpk upload github --repoUrl ${{ env.REPO }} --token $env:GH_TOKEN --publish --releaseName "Noch ${{ steps.v.outputs.version }}" --tag ${{ github.ref_name }} --outputDir releases
+      - name: Release notes
+        shell: bash
+        run: |
+          notes="docs/releases/${{ steps.v.outputs.version }}.md"
+          if [ -f "$notes" ]; then gh release edit "${{ github.ref_name }}" --repo "${{ github.repository }}" --notes-file "$notes"; fi
