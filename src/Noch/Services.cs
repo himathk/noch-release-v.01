@@ -412,41 +412,40 @@ static class FileIcon
     interface IShellItemImageFactory { void GetImage(SIZE size, int flags, out IntPtr bmp); }
 }
 
-/// Shows the reminders to drink, walk, stretch and rest the eyes, one at a time, when nothing more important is on.
-sealed class HabitService(Settings settings, Notices notices, Sounds sounds)
+/// Shows the reminders to drink, walk, stretch and rest the eyes when nothing more important is on.
+/// Each stays until Later or Done is pressed, and any that fall due meanwhile join it.
+sealed class HabitService(Settings settings, Sounds sounds)
 {
     readonly Reminders _clocks = new();
-    Habit? _showing;
-    bool _answered;
+    readonly List<(Habit Habit, string Detail)> _showing = [];
 
-    static string Id(Habit h) => "habit|" + h;
+    public IReadOnlyList<(Habit Habit, string Detail)> Showing => _showing;
+    public event Action? Changed;
 
     public static Dots Picture(Habit h) => h switch { Habit.Water => Dots.Water, Habit.Walk => Dots.Walk, Habit.Stretch => Dots.Stretch, _ => Dots.Eyes };
+    public static string Title(Habit h) => Reminders.All.First(a => a.Habit == h).Title;
 
     /// Once a second. `held` means a focus block, something full screen, a meeting, listening in, or an agent waiting.
     public void Tick(DateTime now, bool held)
     {
-        if (_showing is { } was && !notices.Has(Id(was)))
-        {
-            // It went away by itself without an answer: ask again a little later.
-            if (!_answered) _clocks.Later(was, now);
-            _showing = null;
-        }
-        if (_clocks.Tick(now, Native.Idle(), held || _showing != null, h => settings.Habits.GetValueOrDefault(h)) is { } due) Show(due);
+        if (_clocks.Tick(now, Native.Idle(), held, h => settings.Habits.GetValueOrDefault(h)) is { } due) Show(due);
     }
 
     public void Show(Habit h)
     {
-        var (_, title, detail, _) = Reminders.All.First(a => a.Habit == h);
+        if (_showing.Any(x => x.Habit == h)) return;
+        var detail = Reminders.All.First(a => a.Habit == h).Detail;
         var since = (int)_clocks.Since(h).TotalMinutes;
-        _showing = h; _answered = false;
-        void Done() { _answered = true; _clocks.Done(h); }
-        notices.Post(new Notice(Id(h), NoticeKind.Reminder, title, h == Habit.Eyes ? detail : since > 0 ? $"It's been {since} minutes" : detail)
-        {
-            Icon = Picture(h), Life = TimeSpan.FromMinutes(1),
-            ActionLabel = "Done", Action = Done, Tapped = Done,
-            SideLabel = "Later", Side = () => { _answered = true; _clocks.Later(h, DateTime.UtcNow); }
-        });
+        _showing.Add((h, h == Habit.Eyes || since == 0 ? detail : $"It's been {since} minutes"));
+        _clocks.Shown(h);
         sounds.Play(Sounds.Tone.Timer);
+        Changed?.Invoke();
     }
+
+    public void Done(Habit h) { if (_showing.RemoveAll(x => x.Habit == h) > 0) { _clocks.Done(h); Changed?.Invoke(); } }
+
+    public void Later(Habit h) { if (_showing.RemoveAll(x => x.Habit == h) > 0) { _clocks.Later(h, DateTime.UtcNow); Changed?.Invoke(); } }
+
+    /// Switched off in Settings while on screen.
+    public void Forget(Habit h) { if (_showing.RemoveAll(x => x.Habit == h) > 0) { _clocks.Done(h); Changed?.Invoke(); } }
 }

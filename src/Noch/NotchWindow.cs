@@ -61,6 +61,7 @@ sealed class NotchWindow : Window, IHost
         S.Shelf.Changed += () => Dispatcher.BeginInvoke(Sync);
         S.Voice.Changed += () => Dispatcher.BeginInvoke(Sync);
         S.Listen.Changed += () => Dispatcher.BeginInvoke(Sync);
+        S.Habits.Changed += Sync;
         DotMatrix.ListenLevel = () => S.Listen.Level;
         S.Calendar.Changed += () => Dispatcher.BeginInvoke(Sync);
         S.Usage.Changed += () => Dispatcher.BeginInvoke(() => { if (_panel == Panel.Peek) Sync(); });
@@ -187,7 +188,7 @@ sealed class NotchWindow : Window, IHost
         if (_hwnd == IntPtr.Zero || _quiet) return;
         if (_panel == Panel.Player && Media.Current is null) _panel = Panel.None;
         var notice = S.Notices.Current;
-        var scene = new Scene(_fullscreen, _covered && !_settings.AlwaysFull, _panel, MusicVisible, S.Timer.Active, S.Calendar.Soon(DateTime.UtcNow) != null, notice, S.Timer.Quiet, S.Voice.Showing && _drag is null, S.Listen.On);
+        var scene = new Scene(_fullscreen, _covered && !_settings.AlwaysFull, _panel, MusicVisible, S.Timer.Active, S.Calendar.Soon(DateTime.UtcNow) != null, notice, S.Timer.Quiet, S.Voice.Showing && _drag is null, S.Listen.On, S.Habits.Showing.Count > 0);
         State = Presenter.Choose(Hub, scene);
         var show = scene.Bar(Hub.Sessions.Any(Presenter.Active));
         if (_drag != null) { _drag.Kind = BubbleDots; return; }
@@ -197,6 +198,7 @@ sealed class NotchWindow : Window, IHost
             NotchState.Approval or NotchState.Question => State + ":" + pending?.GetHashCode(),
             NotchState.Done or NotchState.Failed => State + ":" + Hub.Toast?.At.Ticks,
             NotchState.Compact => State + ":" + (int)show,
+            NotchState.Reminders => State + ":" + string.Join(",", S.Habits.Showing.Select(x => x.Habit)),
             // A streaming answer is the same card growing, not a new one each word.
             NotchState.Voice => State + ":" + S.Voice.Now + (S.Voice.Now == VoiceService.Phase.Answer ? "" : S.Voice.Text) + S.Voice.Question,
             // A level moving up or down is the same message.
@@ -230,6 +232,7 @@ sealed class NotchWindow : Window, IHost
                 NotchState.Focus => new FocusView(this),
                 NotchState.Shelf => new ShelfView(this),
                 NotchState.Voice => new VoiceView(this),
+                NotchState.Reminders => new ReminderView(this),
                 _ => null
             };
             if (next is null) return; // it was answered while we were looking; the next change brings us back

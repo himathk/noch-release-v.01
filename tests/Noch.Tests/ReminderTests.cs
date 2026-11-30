@@ -76,4 +76,18 @@ public class ReminderTests
         r.Done(Habit.Water);
         Assert.Equal(Habit.Walk, r.Tick(t.AddSeconds(1), TimeSpan.Zero, false, Get));
     }
+
+    [Fact]
+    public void One_on_screen_is_not_due_again_but_others_still_come()
+    {
+        var r = new Reminders(); var t = T0;
+        Assert.Equal(Habit.Water, Run(r, ref t, TimeSpan.FromMinutes(46)));
+        r.Shown(Habit.Water);
+        // Left unanswered: water does not come again, but walking joins it when due.
+        Assert.Equal(Habit.Walk, Run(r, ref t, TimeSpan.FromMinutes(15)));
+        r.Shown(Habit.Walk);
+        Assert.Null(Run(r, ref t, TimeSpan.FromMinutes(60)));
+        r.Later(Habit.Water, t);
+        Assert.Equal(Habit.Water, Run(r, ref t, TimeSpan.FromMinutes(11)));
+    }
 }

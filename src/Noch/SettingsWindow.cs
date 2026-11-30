@@ -163,7 +163,7 @@ sealed class SettingsWindow : Window
         foreach (var (habit, title, detail, minutes) in Reminders.All)
         {
             HabitSetting Get() => st.Habits.TryGetValue(habit, out var x) ? x : st.Habits[habit] = new() { Minutes = minutes };
-            Toggle(title, detail, () => Get().On, on => { Get().On = on; Save(); });
+            Toggle(title, detail, () => Get().On, on => { Get().On = on; Save(); if (!on) _s.Habits.Forget(habit); });
             Choice("Every", "", Reminders.Choices, Get().Minutes, v => { Get().Minutes = v; Save(); }, "min");
         }
 

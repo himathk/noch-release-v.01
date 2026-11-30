@@ -1,6 +1,6 @@
 namespace Noch.Core;
 
-public enum NotchState { Hidden, Rest, Strip, Compact, Approval, Question, Done, Failed, Notice, Peek, Player, Focus, Shelf, Voice }
+public enum NotchState { Hidden, Rest, Strip, Compact, Approval, Question, Done, Failed, Notice, Peek, Player, Focus, Shelf, Voice, Reminders }
 
 /// What the user has opened by hand.
 public enum Panel { None, Peek, Player, Focus, Shelf }
@@ -8,7 +8,7 @@ public enum Panel { None, Peek, Player, Focus, Shelf }
 /// What the bar is carrying.
 [Flags] public enum Show { None = 0, Agent = 1, Music = 2, Timer = 4, Meeting = 8, Listen = 16 }
 
-public sealed record Scene(bool Fullscreen, bool Covered, Panel Panel, bool Music = false, bool Timer = false, bool Meeting = false, Notice? Notice = null, bool Quiet = false, bool Voice = false, bool Listening = false)
+public sealed record Scene(bool Fullscreen, bool Covered, Panel Panel, bool Music = false, bool Timer = false, bool Meeting = false, Notice? Notice = null, bool Quiet = false, bool Voice = false, bool Listening = false, bool Reminders = false)
 {
     public Show Bar(bool agents) => (agents ? Show.Agent : 0) | (Music ? Show.Music : 0) | (Timer ? Show.Timer : 0) | (Meeting ? Show.Meeting : 0) | (Listening ? Show.Listen : 0);
 }
@@ -34,6 +34,8 @@ public static class Presenter
         // A focus block only lets through what has gone wrong.
         if (hub.Toast is { } t && (t.Failed || !s.Quiet)) return t.Failed ? NotchState.Failed : NotchState.Done;
         if (s.Notice is { } n && (!s.Quiet || n.Kind is NoticeKind.Timer or NoticeKind.Warning)) return NotchState.Notice;
+        // They stay until answered, but step aside for a focus block.
+        if (s.Reminders && !s.Quiet) return NotchState.Reminders;
         if (s.Bar(hub.Sessions.Any(Active)) == Show.None) return NotchState.Rest;
         return s.Covered ? NotchState.Strip : NotchState.Compact;
     }

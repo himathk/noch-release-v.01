@@ -29,7 +29,7 @@ The interval can be 20, 30, 45, 60, 90 or 120 minutes.
   - a voice question is on show;
   - an agent is waiting on the user.
 - Only one reminder is shown at a time. If several are due, the most overdue comes first.
-- The card shows the animation, the reminder and how long it has been, with **Later** (asks again in 10 minutes) and **Done** (starts that clock again). The usual soft tone plays if sounds are on. An ignored card leaves after a minute and comes back in 10, as if Later had been pressed.
+- The card shows the animation, the reminder and how long it has been, with **Later** (asks again in 10 minutes) and **Done** (starts that clock again). The usual soft tone plays if sounds are on. It stays until one of the two is pressed. Reminders that fall due while it is up join it as more rows, each with its own buttons (changed 2026-11-30 at the user's request).
 - Counters live in memory, so restarting Noch starts every clock again.
 
 ## Approaches

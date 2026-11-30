@@ -104,7 +104,7 @@ static class Program
             {
                 Settings = _settings, Hub = _hub, Media = _media, Notices = notices, Sounds = sounds, Usage = new Usage(), Timer = new FocusTimer(_settings.Focus),
                 Shelf = new Shelf(Path.Combine(Settings.Folder, "shelf.json")), Stats = new Stats(Path.Combine(Settings.Folder, "stats.json")),
-                Calendar = new CalendarService(_settings, notices, sounds), Notifications = new NotificationService(_settings, notices), Voice = voice, Listen = new ListenIn(_settings, voice), Habits = new HabitService(_settings, notices, sounds), OpenSettings = OpenSettings
+                Calendar = new CalendarService(_settings, notices, sounds), Notifications = new NotificationService(_settings, notices), Voice = voice, Listen = new ListenIn(_settings, voice), Habits = new HabitService(_settings, sounds), OpenSettings = OpenSettings
             };
             _hub.Hidden = Assistant.Folder;
             _server = new HookServer(_hub, Name == "Noch" ? null : "noch-dev", _s.Usage);
@@ -128,16 +128,17 @@ static class Program
                 var mode = Environment.GetEnvironmentVariable("NOCH_DEMO");
                 if (mode == "habits")
                 {
-                    // Each reminder in turn, with pictures drawn from the window.
-                    var all = Enum.GetValues<Habit>();
-                    var i = 0; var n = 0;
+                    // Two due, a third joins them, then each is answered in turn; pictures are drawn from the window.
+                    var n = 0; var at = 0;
+                    Action[] steps = [() => { _s.Habits.Show(Habit.Water); _s.Habits.Show(Habit.Walk); }, () => _s.Habits.Show(Habit.Eyes), () => _s.Habits.Done(Habit.Water),
+                        () => _s.Habits.Later(Habit.Walk), () => _s.Habits.Done(Habit.Eyes)];
                     var next = new DispatcherTimer { Interval = TimeSpan.FromSeconds(4) };
-                    next.Tick += (_, _) => { if (i < all.Length) { _s.Notices.DismissKind(NoticeKind.Reminder); _s.Habits.Show(all[i++]); } else next.Stop(); };
+                    next.Tick += (_, _) => { if (at < steps.Length) steps[at++](); else next.Stop(); };
                     next.Start();
                     if (Environment.GetEnvironmentVariable("NOCH_VOICE_SHOTS") is { } dir)
                     {
                         var shoot = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
-                        shoot.Tick += (_, _) => { if (_window.State == NotchState.Notice) Shots.Save(_window, Path.Combine(dir, $"habit-{n++:000}-{_s.Notices.Current?.Title}.png")); if (n > 120) shoot.Stop(); };
+                        shoot.Tick += (_, _) => { Shots.Save(_window, Path.Combine(dir, $"habit-{n++:000}-{at}-{_window.State}-{_s.Habits.Showing.Count}.png")); if (n > 120) shoot.Stop(); };
                         shoot.Start();
                     }
                 }

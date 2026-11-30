@@ -55,5 +55,8 @@ public sealed class Reminders
 
     public void Done(Habit h) { _used[h] = 0; _until.Remove(h); }
 
+    /// On screen until answered, so it is not due again in the meantime.
+    public void Shown(Habit h) => _until[h] = DateTime.MaxValue;
+
     public void Later(Habit h, DateTime now) => _until[h] = now + Snooze;
 }
