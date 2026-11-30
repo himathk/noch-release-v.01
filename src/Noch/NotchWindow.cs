@@ -281,19 +281,17 @@ sealed class NotchWindow : Window, IHost
         if (old != null)
         {
             old.IsHitTestVisible = false;
-            // Closing onto the bar, the card stays a moment as the body shrinks over it, so there is never an empty black shape.
-            var closing = next is CompactView or RestView or StripView && old is not (CompactView or RestView or StripView);
-            var fade = new DoubleAnimation(0, TimeSpan.FromMilliseconds(closing && Motion ? 160 : 60));
+            var fade = new DoubleAnimation(0, TimeSpan.FromMilliseconds(60));
             fade.Completed += (_, _) => _shell.Children.Remove(old);
             old.BeginAnimation(OpacityProperty, fade);
         }
-        var wait = TimeSpan.FromMilliseconds(Motion ? 90 : 0);
+        var wait = TimeSpan.FromMilliseconds(Motion ? 40 : 0);
         next.Opacity = 0;
-        next.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(140)) { BeginTime = wait });
+        next.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(110)) { BeginTime = wait });
         if (!Motion) return;
-        var blur = new BlurEffect { Radius = 8, RenderingBias = RenderingBias.Performance };
+        var blur = new BlurEffect { Radius = 6, RenderingBias = RenderingBias.Performance };
         next.Effect = blur;
-        var clear = new DoubleAnimation(8, 0, TimeSpan.FromMilliseconds(140)) { BeginTime = wait };
+        var clear = new DoubleAnimation(6, 0, TimeSpan.FromMilliseconds(110)) { BeginTime = wait };
         clear.Completed += (_, _) => next.Effect = null;
         blur.BeginAnimation(BlurEffect.RadiusProperty, clear);
     }
@@ -357,9 +355,9 @@ sealed class NotchWindow : Window, IHost
         if (w == _shell.W.Target && h == _shell.H.Target && _view.Radius == _shell.R.Target && _view.Ear == _shell.Ear.Target && !_bounce) { _shell.Refresh(); return; }
         _growing = w * h > _shell.W.Target * _shell.H.Target;
         (_shell.W.Target, _shell.H.Target, _shell.R.Target, _shell.Ear.Target) = (w, h, _view.Radius, _view.Ear);
-        _shadow.Open((Vertical ? w : h) > 60 && _drag is null);
         Retarget();
-        if (!Motion || _quiet) { foreach (var s in Springs) s.Snap(s.Target); _bounce = false; _shell.Refresh(); return; }
+        if (!Motion || _quiet) { foreach (var s in Springs) s.Snap(s.Target); _bounce = false; _shell.Refresh(); _shadow.Update(Open, false); return; }
+        _shadow.Update(Open, true);
         CompositionTarget.Rendering -= Frame;
         _lastFrame = DateTime.UtcNow;
         CompositionTarget.Rendering += Frame;
@@ -374,6 +372,9 @@ sealed class NotchWindow : Window, IHost
         Resize();
     }
 
+    /// A card, rather than the bar or the lip: only cards wear a shadow.
+    bool Open => (Vertical ? _shell.W.Target : _shell.H.Target) > 60 && _drag is null;
+
     IEnumerable<Spring> Springs => [_shell.W, _shell.H, _shell.R, _shell.Ear, _shell.At];
 
     void Frame(object? sender, EventArgs e)
@@ -382,10 +383,10 @@ sealed class NotchWindow : Window, IHost
         var dt = Math.Min((now - _lastFrame).TotalSeconds, .05);
         if (dt <= 0) return;
         _lastFrame = now;
-        // Closing is quicker than opening, so the body never hangs about below what it is closing onto.
-        foreach (var s in Springs) s.Step(dt, _growing ? .42 : .22, _bounce ? .52 : _growing ? .78 : 1);
+        // Quick both ways, closing quickest, so the body never hangs about below what it is closing onto.
+        foreach (var s in Springs) s.Step(dt, _growing ? .34 : .22, _bounce ? .52 : _growing ? .8 : 1);
         _shell.Refresh();
-        if (Springs.All(s => s.Settled)) { _bounce = false; CompositionTarget.Rendering -= Frame; }
+        if (Springs.All(s => s.Settled)) { _bounce = false; CompositionTarget.Rendering -= Frame; _shadow.Update(Open, false); }
     }
 
     // ---- dragging ----
@@ -487,7 +488,7 @@ sealed class NotchWindow : Window, IHost
             v.BeginAnimation(OpacityProperty, new DoubleAnimation(0, TimeSpan.FromMilliseconds(60)));
         }
         _growing = _bounce = false;
-        _shadow.Open(false);
+        _shadow.Update(false, true);
         (_shell.W.Target, _shell.H.Target) = Vertical ? (0.0, Bubble.Melted) : (Bubble.Melted, 0.0);
         CompositionTarget.Rendering -= Frame;
         _lastFrame = DateTime.UtcNow;

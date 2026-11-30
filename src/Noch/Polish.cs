@@ -49,16 +49,19 @@ sealed class ShadowWindow : Window
     /// Back just beneath the notch, after the notch was brought to the top again.
     public void Lift(IntPtr notch) { if (_h != IntPtr.Zero) Native.Below(_h, notch); }
 
-    bool _open;
-    /// Whether the card is on its way open. Closing, the shadow goes at once rather than shrinking with the card:
-    /// blurring a large window again on every frame would slow the closing down.
-    public void Open(bool on)
+    bool _shown;
+    /// The shadow is never redrawn while the notch moves: blurring a large window again on every frame slows every
+    /// frame down. It goes as soon as a card starts closing, holds still while an open card changes size, and is
+    /// drawn afresh and fades in once the card has come to rest.
+    public void Update(bool open, bool moving)
     {
-        if (_open == on) return;
-        _open = on;
-        foreach (var s in _layers.Children.OfType<Shade>()) s.Live = on;
-        if (!SystemParameters.ClientAreaAnimation) { _layers.BeginAnimation(OpacityProperty, null); _layers.Opacity = on ? 1 : 0; return; }
-        _layers.BeginAnimation(OpacityProperty, new DoubleAnimation(on ? 1 : 0, TimeSpan.FromMilliseconds(on ? 200 : 90)));
+        var live = open && !moving;
+        foreach (var s in _layers.Children.OfType<Shade>()) s.Live = live;
+        var show = open && (_shown || !moving);
+        if (show == _shown) return;
+        _shown = show;
+        if (!SystemParameters.ClientAreaAnimation) { _layers.BeginAnimation(OpacityProperty, null); _layers.Opacity = show ? 1 : 0; return; }
+        _layers.BeginAnimation(OpacityProperty, new DoubleAnimation(show ? 1 : 0, TimeSpan.FromMilliseconds(show ? 160 : 70)));
     }
 
     /// The shape of the notch, blurred, a little away from the edge it hangs from. Only open cards get it: it fades in
