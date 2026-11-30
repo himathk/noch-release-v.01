@@ -100,14 +100,14 @@ sealed class NoticeView : View
 sealed class FocusView : View
 {
     readonly DotMatrix _dots = new(Dots.Timer, 5.4);
-    readonly TextBlock _time, _sub = Caption("");
+    readonly RollText _time = new(Text, 34, 40);
+    readonly TextBlock _sub = Caption("");
     readonly GapPanel _buttons = Row(8);
     string _shape = "";
 
     public FocusView(IHost h) : base(h)
     {
         W = 400;
-        _time = MonoText("", Text, 34); _time.LineHeight = 40;
         var text = Col(4); text.Children.Add(_time); text.Children.Add(_sub); text.Children.Add(_buttons);
         _buttons.Margin = new Thickness(0, 10, 0, 0);
         var bar = Bar(_dots, text, null, 22);

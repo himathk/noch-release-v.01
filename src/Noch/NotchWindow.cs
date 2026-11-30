@@ -17,6 +17,7 @@ namespace Noch;
 sealed class NotchWindow : Window, IHost
 {
     readonly Shell _shell = new();
+    readonly ShadowWindow _shadow;
     readonly DispatcherTimer _tick = new() { Interval = TimeSpan.FromMilliseconds(250) }, _poll = new() { Interval = TimeSpan.FromMilliseconds(100) }, _openSoon = new() { Interval = TimeSpan.FromMilliseconds(150) };
     readonly Settings _settings;
     IntPtr _hwnd;
@@ -51,6 +52,7 @@ sealed class NotchWindow : Window, IHost
         _shell.Dock = Dock.Parse(_settings.Dock);
         _screens = Native.Screens(); _screen = Screens.Pick(_screens, _settings.Screen);
         Content = _shell;
+        _shadow = new ShadowWindow(_shell, Width, Height);
 
         Hub.Changed += () => Dispatcher.BeginInvoke(Sync);
         Media.Changed += () => { DotMatrix.MusicPlaying = Media.Current?.Playing == true; Sync(); };
@@ -68,8 +70,8 @@ sealed class NotchWindow : Window, IHost
         _tick.Tick += (_, _) => OnTick();
         _poll.Tick += (_, _) => Poll();
         _openSoon.Tick += (_, _) => { _openSoon.Stop(); if (_shell.IsMouseOver && Hoverable && _press is null) OpenPeek(); };
-        _shell.MouseEnter += (_, _) => { if (Hoverable) _openSoon.Start(); };
-        _shell.MouseLeave += (_, _) => _openSoon.Stop();
+        _shell.MouseEnter += (_, _) => { if (Hoverable) { _openSoon.Start(); Swell(true); } };
+        _shell.MouseLeave += (_, _) => { _openSoon.Stop(); Swell(false); };
         _shell.PreviewMouseLeftButtonDown += OnPress;
         _shell.PreviewMouseWheel += OnWheel;
         _shell.AllowDrop = true;
@@ -89,6 +91,7 @@ sealed class NotchWindow : Window, IHost
         _hwnd = new WindowInteropHelper(this).Handle;
         Native.SetExStyle(_hwnd, Native.WS_EX_NOACTIVATE | Native.WS_EX_TOOLWINDOW, true);
         HwndSource.FromHwnd(_hwnd)!.AddHook(WndProc);
+        _shadow.Show();
         Place();
         Shortcut();
         // Ctrl Alt L, to listen in on a meeting and back.
@@ -110,12 +113,14 @@ sealed class NotchWindow : Window, IHost
         // In real pixels: a window's own Left and Top go wrong between screens with different scaling.
         var (px, py) = _screen.ToPx(Math.Round(x), Math.Round(y));
         Native.Move(_hwnd, px, py);
+        _shadow.Follow(_hwnd, px, py, Width, Height, _screen.Scale);
         _shell.Area = _area;
         var (ox, oy) = _screen.ToArea(px, py);
         _shell.Origin = new Point(ox, oy);
         Retarget();
         _shell.At.Snap(_shell.At.Target);
         Native.KeepOnTop(_hwnd);
+        _shadow.Lift(_hwnd);
         _shell.Refresh();
     }
 
@@ -345,6 +350,8 @@ sealed class NotchWindow : Window, IHost
         _view.UpdateLayout();
         _view.Measure(new Size(_view.Width, double.PositiveInfinity));
         var w = _view.Width; var h = Math.Min(_view.DesiredSize.Height, Height - 20);
+        if (_view is not CompactView) _swollen = false;
+        if (_swollen && Motion && _drag is null) { if (Vertical) { w += 3; h += 10; } else { w += 12; h += 3; } }
         if (w == _shell.W.Target && h == _shell.H.Target && _view.Radius == _shell.R.Target && _view.Ear == _shell.Ear.Target && !_bounce) { _shell.Refresh(); return; }
         _growing = w * h > _shell.W.Target * _shell.H.Target;
         (_shell.W.Target, _shell.H.Target, _shell.R.Target, _shell.Ear.Target) = (w, h, _view.Radius, _view.Ear);
@@ -353,6 +360,15 @@ sealed class NotchWindow : Window, IHost
         CompositionTarget.Rendering -= Frame;
         _lastFrame = DateTime.UtcNow;
         CompositionTarget.Rendering += Frame;
+    }
+
+    bool _swollen;
+    /// The pointer arrived on the bar: it gives a little at once, before it opens.
+    void Swell(bool on)
+    {
+        if (_swollen == on) return;
+        _swollen = on;
+        Resize();
     }
 
     IEnumerable<Spring> Springs => [_shell.W, _shell.H, _shell.R, _shell.Ear, _shell.At];
@@ -558,7 +574,7 @@ sealed class NotchWindow : Window, IHost
             var y = _shell.Dock.Side switch { Side.Top => 12, Side.Bottom => _area.Height - 12, _ => b.CenterY };
             var (px, py) = _screen.ToPx(x, y);
             var (covered, full) = Native.Probe(_hwnd, px, py, _screen.Bounds);
-            if (_drag is null && (covered != _covered || full != _fullscreen)) { _covered = covered; _fullscreen = full; Sync(); Native.KeepOnTop(_hwnd); }
+            if (_drag is null && (covered != _covered || full != _fullscreen)) { _covered = covered; _fullscreen = full; Sync(); Native.KeepOnTop(_hwnd); _shadow.Lift(_hwnd); }
         }
         if (now - _lastSweep > TimeSpan.FromSeconds(1))
         {
@@ -677,6 +693,16 @@ sealed class NotchWindow : Window, IHost
     }
     internal void SetDockForPicture(Dock d) { _shell.Dock = d; Place(); }
 #if DEBUG
+    internal void SwellForTest(bool on) => Swell(on);
+
+    /// Holds the first button of that name down, or lets it go, the way the mouse would.
+    internal void HoldForTest(string name, bool down)
+    {
+        static IEnumerable<DependencyObject> All(DependencyObject d) { yield return d; for (var i = 0; i < VisualTreeHelper.GetChildrenCount(d); i++) foreach (var c in All(VisualTreeHelper.GetChild(d, i))) yield return c; }
+        if (_view is null || All(_view).OfType<Button>().FirstOrDefault(b => System.Windows.Automation.AutomationProperties.GetName(b) == name) is not { } btn) return;
+        btn.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = down ? PreviewMouseLeftButtonDownEvent : PreviewMouseLeftButtonUpEvent });
+    }
+
     /// Presses the first button of that name in the view, the way a click would.
     internal void PressForTest(string name)
     {
@@ -687,6 +713,7 @@ sealed class NotchWindow : Window, IHost
     }
 #endif
     internal FrameworkElement ShellElement => _shell;
+    internal FrameworkElement ShadowElement => _shadow.Picture;
     internal Box ShellBody => _shell.LocalBody();
     internal double ShellEar => _shell.Ear.Value;
     internal Dock ShellDock => _shell.Dock;

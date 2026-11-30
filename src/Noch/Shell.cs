@@ -107,11 +107,15 @@ sealed class Shell : Canvas
         }
     }
 
+    /// The shape changed, for anything that follows it, like the shadow.
+    public event Action? Refreshed;
+
     public void Refresh()
     {
         Arrange();
         Clip = Shape();
         InvalidateVisual();
+        Refreshed?.Invoke();
     }
 
     protected override void OnRender(DrawingContext dc) { if (!Empty) dc.DrawGeometry(Theme.Surface, Edge, Shape()); }

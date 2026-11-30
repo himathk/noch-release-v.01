@@ -69,6 +69,9 @@ static class Native
         return GetGUIThreadInfo(0, ref i) && (i.flags & 2) != 0;
     }
 
+    /// Just beneath another window, without moving it or taking focus.
+    public static void Below(IntPtr h, IntPtr above) => SetWindowPos(h, above, 0, 0, 0, 0, 0x1 | 0x2 | 0x10);
+
     public static void KeepOnTop(IntPtr h) => SetWindowPos(h, new IntPtr(-1), 0, 0, 0, 0, 0x1 | 0x2 | 0x10);
 
     public static void SetExStyle(IntPtr h, int flag, bool on)

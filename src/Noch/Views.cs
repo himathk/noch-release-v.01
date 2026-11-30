@@ -99,7 +99,8 @@ sealed class CompactView : View
 {
     readonly Show _show, _first;
     readonly DotMatrix _dots = new(Dots.Think), _eq = new(Dots.Music), _timer = new(Dots.Timer), _meet = new(Dots.Meeting), _ear = new(Dots.Listen) { Tint = DotMatrix.ListenColor };
-    readonly TextBlock _label = Label(""), _more = MonoText(""), _time = MonoText(""), _title = Label(""), _artist = Label("", Text3), _left = MonoText("", Text2), _meeting = Label(""), _soon = MonoText("", Need), _focus = Label(""), _heard = Label("", Text2), _since = MonoText("");
+    readonly TextBlock _label = Label(""), _more = MonoText(""), _title = Label(""), _artist = Label("", Text3), _meeting = Label(""), _focus = Label(""), _heard = Label("", Text2);
+    readonly RollText _time = new(), _left = new(Text2), _soon = new(Need), _since = new();
     readonly Border _cover = Cover(null, 22, 22, 6);
     Aurora? _aurora;
 
@@ -148,6 +149,8 @@ sealed class CompactView : View
         var holder = new Grid { Background = Brushes.Transparent, Height = 36 };
         // When music leads the bar, its colours rise from the bottom edge and move with it.
         if (_first == Show.Music) holder.Children.Add(_aurora = new Aurora(() => h.Media.Current?.Playing == true ? Loudness.Now() : 0, h.Side, h.Media.Current?.Palette, .7, 40, calm: true));
+        // When an agent leads it, its state runs along the bottom edge.
+        if (_first == Show.Agent) holder.Children.Add(new EdgeLight(() => Top is { } a ? (Presenter.NeedsYou(a), a.Working) : (false, false), h.Side));
         holder.Children.Add(bar);
         Content = holder;
         Update(); Tick();
@@ -596,7 +599,8 @@ sealed class DotTimeline : FrameworkElement
 sealed class PlayerView : View
 {
     readonly Border _cover = Cover(null, 72, 72, 10);
-    readonly TextBlock _title = Title(""), _artist = Label("", Text2), _source = Caption("", Text3), _now = MonoText("", Text2, 11), _total = MonoText("", Text3, 11);
+    readonly TextBlock _title = Title(""), _artist = Label("", Text2), _source = Caption("", Text3), _total = MonoText("", Text3, 11);
+    readonly RollText _now = new(Text2, 11);
     readonly DotMatrix _eq = new(Dots.Music);
     readonly DotTimeline _line = new();
     readonly Controls _controls;

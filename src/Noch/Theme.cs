@@ -50,10 +50,7 @@ static class Theme
         };
         AutomationProperties.SetName(b, name);
         b.Click += (_, _) => click();
-        b.MouseEnter += (_, _) => b.Background = hover;
-        b.MouseLeave += (_, _) => b.Background = back;
-        b.PreviewMouseLeftButtonDown += (_, _) => b.Background = pressed;
-        b.PreviewMouseLeftButtonUp += (_, _) => b.Background = b.IsMouseOver ? hover : back;
+        Feel.Give(b, back, hover, pressed);
         return b;
     }
 

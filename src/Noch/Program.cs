@@ -131,7 +131,47 @@ static class Program
             {
                 var step = 0;
                 var mode = Environment.GetEnvironmentVariable("NOCH_DEMO");
-                if (mode == "polish")
+                if (mode == "polish2")
+                {
+                    // An agent working, then waiting; the bar swelling under the pointer; the open card with its shadow;
+                    // a button held down; the focus clock rolling. Pictures are drawn from the windows.
+                    var dir = Environment.GetEnvironmentVariable("NOCH_VOICE_SHOTS")!;
+                    var cwd = @"D:\Work\portfolio";
+                    long t = 1;
+                    HookEvent E(string name, string extra = "") => new("claude", t++, [], (System.Text.Json.Nodes.JsonObject)System.Text.Json.Nodes.JsonNode.Parse($"{{\"session_id\":\"demo\",\"cwd\":\"{cwd.Replace("\\", "\\\\")}\",\"hook_event_name\":\"{name}\"{(extra.Length > 0 ? "," + extra : "")}}}")!);
+                    var n = 0; var label = "work"; var gap = 120; var last = DateTime.MinValue; var shadow = false;
+                    void Shoot(object? o, EventArgs e)
+                    {
+                        if (DateTime.UtcNow - last < TimeSpan.FromMilliseconds(gap)) return;
+                        Shots.Save(_window, Path.Combine(dir, $"p2-{n++:000}-{label}.png"), shadow ? 64 : 20, shadow);
+                        // Counted from when the picture is done, so the app has time between pictures to do its work.
+                        last = DateTime.UtcNow;
+                        if (n > 300) CompositionTarget.Rendering -= Shoot;
+                    }
+                    var at = 0;
+                    Action[] steps = [
+                        () => { if (_s.Notices.Current is { } c) _s.Notices.Dismiss(c.Id); },
+                        () => { _ = _s.Hub.HandleAsync(E("UserPromptSubmit")); _ = _s.Hub.HandleAsync(E("PreToolUse", "\"tool_name\":\"Edit\",\"tool_input\":{\"file_path\":\"src/auth.ts\"}")); CompositionTarget.Rendering += Shoot; },
+                        () => { },
+                        () => { label = "wait"; _ = _s.Hub.HandleAsync(E("PermissionRequest", "\"tool_name\":\"ExitPlanMode\"")); },
+                        () => { },
+                        () => { label = "swell"; gap = 30; _window.SwellForTest(true); },
+                        () => { label = "unswell"; _window.SwellForTest(false); },
+                        () => { label = "peek"; gap = 40; shadow = true; _window.OpenPinned(Noch.Core.Panel.Peek); },
+                        () => { gap = 300; },
+                        () => { label = "focus"; gap = 150; RollText.Slow = 5; _s.Timer.Start(TimeSpan.FromMinutes(25), false, DateTime.UtcNow); _window.OpenPinned(Noch.Core.Panel.Focus); },
+                        () => { },
+                        () => { label = "press"; gap = 60; _window.HoldForTest("Pause", true); },
+                        () => { label = "release"; _window.HoldForTest("Pause", false); },
+                        () => { label = "roll"; _window.PressForTest("+5 min"); },
+                        () => { label = "close"; _window.Dismiss(); },
+                        () => CompositionTarget.Rendering -= Shoot];
+                    // Above the drawing in priority, or taking pictures every frame would hold the steps back.
+                    var next = new DispatcherTimer(DispatcherPriority.Normal) { Interval = TimeSpan.FromSeconds(1.5) };
+                    next.Tick += (_, _) => { if (at < steps.Length) steps[at++](); else next.Stop(); };
+                    next.Start();
+                }
+                else if (mode == "polish")
                 {
                     // A track playing, the player opened and closed again, then a reminder answered; pictures drawn from the windows.
                     var art = Shots.Art();

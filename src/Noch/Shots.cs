@@ -171,9 +171,9 @@ static class Shots
         public string? Repo => "https://github.com/himathk/noch-release-v.01";
     }
 
-    internal static void Save(NotchWindow w, string path)
+    internal static void Save(NotchWindow w, string path, double pad = 20, bool shadow = false)
     {
-        const double k = 2, pad = 20;
+        const double k = 2;
         // Pad every side except the ones the notch is attached to.
         var b = w.ShellBody; var d = w.ShellDock; var ear = w.ShellEar;
         double l = d.Side == Side.Left || d.AtStart ? 0 : pad + ear, r = d.Side == Side.Right || d.AtEnd ? 0 : pad + ear, t = d.Side == Side.Top ? 0 : pad + (d.Vertical ? ear : 0), o = d.Side == Side.Bottom ? 0 : pad + (d.Vertical || d.Corner ? ear : 0);
@@ -182,6 +182,8 @@ static class Shots
         using (var dc = dv.RenderOpen())
         {
             dc.DrawRectangle(new LinearGradientBrush(Color.FromRgb(0x79, 0xA9, 0xCF), Color.FromRgb(0xC2, 0xDB, 0xE6), 90), null, new Rect(box));
+            if (shadow)
+                dc.DrawRectangle(new VisualBrush(w.ShadowElement) { Stretch = Stretch.None, AlignmentX = AlignmentX.Left, AlignmentY = AlignmentY.Top, ViewboxUnits = BrushMappingMode.Absolute, Viewbox = new Rect(b.X - l + ShadowWindow.Pad, b.Y - t + ShadowWindow.Pad, box.Width, box.Height) }, null, new Rect(box));
             dc.DrawRectangle(new VisualBrush(w.ShellElement) { Stretch = Stretch.None, AlignmentX = AlignmentX.Left, AlignmentY = AlignmentY.Top, ViewboxUnits = BrushMappingMode.Absolute, Viewbox = new Rect(b.X - l, b.Y - t, box.Width, box.Height) }, null, new Rect(box));
         }
         Write(dv, (int)(box.Width * k), (int)(box.Height * k), 96 * k, path);
